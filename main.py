@@ -289,3 +289,126 @@ class LiriaAIProApp(App):
     def ejecutar_texto_directo(self, texto):
         self.entrada.text = texto
         self.enviar_mensaje()
+    def enviar_mensaje(self):
+        texto = self.entrada.text.strip()
+        if not texto:
+            return
+        self.entrada.text = ""
+        self.agregar_chat(texto, es_usuario=True)
+
+        es_pro, _ = verificar_licencia()
+        es_creador = bool(self.perfil_activo.get("creador"))
+        es_clave = any(k in texto.upper() for k in ("LIRIA-VIP-", "LIRIA-M30-", "LIRIA-A12-", "LIRIA-PROMO-", "LIRIA-TRAB-", "LIRIA-BAJA-"))
+
+        if not es_pro and not es_creador and not es_clave:
+            restantes = usos_gratis_restantes()
+            if restantes <= 0:
+                self.agregar_chat(
+                    "Has alcanzado el límite de consultas gratuitas. Activa tu Licencia PRO para uso ilimitado.",
+                    es_usuario=False,
+                )
+                self.abrir_modal_licencia()
+                return
+            registrar_uso_gratis()
+            self._refrescar_estado_pro()
+
+        def _procesar_en_hilo():
+            try:
+                if es_clave and not any(w in texto.lower() for w in ("activar cliente", "activar promo", "crear pase", "autorizar")):
+                    ok, msg = activar_con_clave(texto)
+                    resp = msg
+                else:
+                    resp = responder_comando(texto)
+            except Exception as e:
+                resp = f"Ocurrió un detalle al procesar tu solicitud: {e}"
+
+            def _ui_post(*a):
+                self.agregar_chat(resp, es_usuario=False)
+                self._refrescar_estado_pro()
+                self._actualizar_barra_viva()
+
+            Clock.schedule_once(_ui_post, 0)
+
+        threading.Thread(target=_procesar_en_hilo, daemon=True).start()
+
+    def abrir_modal_licencia(self):
+        id_dev = obtener_id_dispositivo()
+        box = BoxLayout(orientation="vertical", padding=12, spacing=8)
+
+        lbl_id = Label(
+            text=f"[b]ID DE TU EQUIPO:[/b] [color=#00f0ff]{id_dev}[/color]\n[color=#a7f3d0]{detalle_licencia_actual()}[/color]",
+            markup=True,
+            size_hint_y=None,
+            height=48,
+            halign="center",
+        )
+        box.add_widget(lbl_id)
+
+        sc = ScrollView(size_hint_y=0.45)
+        lbl_info = Label(
+            text=obtener_texto_pago_completo(),
+            size_hint_y=None,
+            halign="left",
+            valign="top",
+            font_size="13sp",
+        )
+        lbl_info.bind(width=lambda inst, w: setattr(inst, "text_size", (max(50, w - 10), None)))
+        lbl_info.bind(texture_size=lambda inst, ts: setattr(inst, "height", ts + 10))
+        sc.add_widget(lbl_info)
+        box.add_widget(sc)
+
+        inp_clave = TextInput(
+            hint_text="Pega aquí tu clave (Ej: LIRIA-VIP-XXXX-XXXX)",
+            multiline=False,
+            size_hint_y=None,
+            height=44,
+        )
+        box.add_widget(inp_clave)
+
+        lbl_estado = Label(text="", markup=True, size_hint_y=None, height=34, font_size="12sp")
+        box.add_widget(lbl_estado)
+
+        fila1 = BoxLayout(orientation="horizontal", size_hint_y=None, height=42, spacing=6)
+        b_act = BotonPro(text="Activar Clave", bg_color=(0.06, 0.72, 0.50, 1), font_size="12sp")
+        b_cop = BotonPro(text="Copiar Pago", bg_color=(0.15, 0.45, 0.80, 1), font_size="12sp")
+        fila1.add_widget(b_act)
+        fila1.add_widget(b_cop)
+        box.add_widget(fila1)
+
+        fila2 = BoxLayout(orientation="horizontal", size_hint_y=None, height=42, spacing=6)
+        b_wa = BotonPro(text="Enviar Capture WA", bg_color=(0.12, 0.65, 0.32, 1), font_size="12sp")
+        b_cer = BotonPro(text="Cerrar", bg_color=(0.40, 0.42, 0.48, 1), font_size="12sp")
+        fila2.add_widget(b_wa)
+        fila2.add_widget(b_cer)
+        box.add_widget(fila2)
+
+        pop = Popup(title="Activación y Planes Liria AI PRO", content=box, size_hint=(0.94, 0.86))
+
+        def _on_activar(*a):
+            ok, msg = activar_con_clave(inp_clave.text)
+            col = "#34d399" if ok else "#f87171"
+            lbl_estado.text = f"[color={col}]{msg}[/color]"
+            if ok:
+                self._refrescar_estado_pro()
+                self.agregar_chat(msg, es_usuario=False)
+
+        def _on_copiar(*a):
+            Clipboard.copy(f"ID: {id_dev} | {obtener_texto_copiar_pago()}")
+            lbl_estado.text = "[color=#38bdf8]Datos de pago e ID copiados al portapapeles.[/color]"
+
+        def _on_wa(*a):
+            num_wa = "".join(c for c in str(PAGO_DATA["wa_num"]) if c.isdigit())
+            msg_wa = urllib.parse.quote(
+                f"Hola, quiero activar mi Licencia Liria AI 1000x PRO.\nMi ID de equipo es: {id_dev}\nAdjunto mi comprobante de pago:"
+            )
+            webbrowser.open(f"https://wa.me{num_wa}?text={msg_wa}")
+
+        b_act.bind(on_press=_on_activar)
+        b_cop.bind(on_press=_on_copiar)
+        b_wa.bind(on_press=_on_wa)
+        b_cer.bind(on_press=pop.dismiss)
+        pop.open()
+
+
+if __name__ == "__main__":
+    LiriaAIProApp().run()

@@ -111,11 +111,11 @@ def responder_comando(texto_usuario):
     # 7. Búsquedas Rápidas en Web / YouTube / Google
     m_yt = re.match(r"^(?:busca\s+en\s+youtube|pon\s+en\s+youtube|youtube)\s+(.+)$", low)
     if m_yt:
-        q = urllib.parse.quote(m_yt.group(1).strip())
+        try: webbrowser.open(f"https://google.com{q}")
         try: webbrowser.open(f"https://youtube.com{q}")
         except Exception: pass
         return f"Buscando '{m_yt.group(1).strip()}' en YouTube..."
-
+       try: webbrowser.open(f"https://youtube.com{q}")
     m_gg = re.match(r"^(?:busca\s+en\s+google|investiga|buscar)\s+(.+)$", low)
     if m_gg:
         q = urllib.parse.quote(m_gg.group(1).strip())

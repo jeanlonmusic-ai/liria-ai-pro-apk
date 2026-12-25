@@ -1,4 +1,4 @@
-name: Adaptar y Compilar APK Liria
+name: Liria AI 1000x PRO - Compilación Turbo APK
 
 on:
   push:
@@ -9,7 +9,7 @@ jobs:
   build:
     runs-on: ubuntu-22.04
     steps:
-      - name: Descargar código
+      - name: Descargar código del repositorio
         uses: actions/checkout@v4
 
       - name: Configurar Python 3.10
@@ -17,38 +17,58 @@ jobs:
         with:
           python-version: '3.10'
 
-      - name: Configurar Java 17
+      - name: Configurar Java 17 (Compatible Android SDK)
         uses: actions/setup-java@v4
         with:
           distribution: 'temurin'
           java-version: '17'
 
-      - name: Adaptar todo el proyecto automáticamente
+      - name: Caché de Android SDK, NDK y Buildozer
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.buildozer
+            .buildozer
+          key: ${{ runner.os }}-buildozer-api33-${{ hashFiles('buildozer.spec') }}
+          restore-keys: |
+            ${{ runner.os }}-buildozer-api33-
+
+      - name: Ejecutar reparador total 1000x
         run: |
           python adaptar_proyecto_github.py
 
-      - name: Instalar herramientas de compilación Android
+      - name: Instalar dependencias de compilación Linux
         run: |
           sudo apt-get update
-          sudo apt-get install -y git zip unzip autoconf libtool pkg-config zlib1g-dev libncurses5-dev libncursesw5-dev libtinfo5 cmake libffi-dev libssl-dev automake
+          sudo apt-get install -y git zip unzip autoconf libtool pkg-config zlib1g-dev libncurses5-dev libncursesw5-dev libtinfo5 cmake libffi-dev libssl-dev automake ccache
 
-      - name: Instalar Buildozer y Cython
+      - name: Instalar Buildozer y Cython estable
         run: |
           pip install --upgrade pip
           pip install "cython<3.0.0" buildozer virtualenv
 
-      - name: Compilar APK
+      - name: Preparar Android SDK 33 y Aidl
         run: |
           yes | buildozer android debug || true
           SDK_ROOT="$HOME/.buildozer/android/platform/android-sdk"
           SDK_MGR=$(find "$SDK_ROOT" -name "sdkmanager" -type f | head -n 1)
           if [ -n "$SDK_MGR" ]; then
             chmod +x "$SDK_MGR"
-            yes | "$SDK_MGR" --sdk_root="$SDK_ROOT" "build-tools;33.0.2" "platforms;android-33"
+            yes | "$SDK_MGR" --sdk_root="$SDK_ROOT" "platform-tools" "build-tools;33.0.2" "platforms;android-33"
           fi
-          buildozer android debug
 
-      - name: Publicar APK para descarga
+      - name: Compilar APK Final
+        run: |
+          set -o pipefail
+          buildozer android debug 2>&1 | tee build_log.txt
+
+      - name: Diagnóstico automático en caso de fallo
+        if: failure()
+        run: |
+          echo "=== REPORTE DE FALLO EXACTO ==="
+          grep -B 15 -A 5 "Command failed:" build_log.txt || tail -n 80 build_log.txt
+
+      - name: Publicar APK listo para descargar
         uses: actions/upload-artifact@v4
         with:
           name: Liria-AI-1000x-PRO-APK

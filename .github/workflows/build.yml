@@ -40,8 +40,8 @@ jobs:
             ~/.buildozer
             .buildozer
           key: ${{ runner.os }}-buildozer-ndk28c-${{ hashFiles('buildozer.spec') }}
-restore-keys: |
-  ${{ runner.os }}-buildozer-ndk28c-
+          restore-keys: |
+               ${{ runner.os }}-buildozer-ndk28c-
 
       - name: Instalar dependencias de compilación Linux
         run: |

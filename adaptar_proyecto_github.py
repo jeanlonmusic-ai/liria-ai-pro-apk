@@ -22,7 +22,7 @@ def auto_sanitizar_scripts_github():
                 with open(script, "w", encoding="utf-8") as f:
                     f.write(limpio)
             py_compile.compile(script, doraise=True)
-    print(f"[OK] Auto-verificación exitosa de {actual} y scripts de GitHub.")
+    print(f"[OK] Auto-sanitización verificada: {actual}")
 
 def reparar_todos_los_json():
     respaldos_json = {
@@ -175,7 +175,7 @@ package.domain = org.liria.autonoma
 source.dir = .
 source.include_exts = py,png,jpg,kv,atlas,json,npz
 source.exclude_dirs = tests, bin, .git, backup_urls_fix, cuarentena_virus, boveda_respaldo_cliente, build_apk_blindado
-version = 1.0.5
+version = 1.0.6
 requirements = python3,kivy==2.3.0,numpy==1.24.4,pillow,requests,urllib3,certifi,charset-normalizer,idna,openssl,android,pyjnius,plyer,wikipedia,beautifulsoup4,soupsieve
 orientation = portrait
 services = liriaservice:servicio_liria.py
@@ -187,9 +187,10 @@ android.api = 33
 android.build_tools = 33.0.2
 android.minapi = 24
 android.ndk = 25b
-android.archs = arm64-v8a, armeabi-v7a
+android.archs = arm64-v8a
 android.allow_backup = True
 android.accept_sdk_license = True
+p4a.branch = develop
 
 [buildozer]
 log_level = 2
@@ -197,7 +198,7 @@ warn_on_root = 0
 """
     with open("buildozer.spec", "w", encoding="utf-8") as f:
         f.write(spec)
-    print("[OK] buildozer.spec blindado.")
+    print("[OK] buildozer.spec blindado (arm64-v8a + API 33 + p4a develop).")
 
 if __name__ == "__main__":
     auto_sanitizar_scripts_github()
@@ -208,4 +209,4 @@ if __name__ == "__main__":
     limpiar_y_reparar_py()
     entrenar_modelo_si_falta()
     generar_buildozer_blindado()
-    print("[COMPLETADO] Auditoría y reparación total finalizada.")
+    print("[COMPLETADO] Auditoría y reparación total 1000x finalizada.")

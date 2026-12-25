@@ -17,15 +17,20 @@ jobs:
         with:
           python-version: '3.10'
 
+      - name: Configurar Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
       - name: Adaptar todo el proyecto automáticamente
         run: |
           python adaptar_proyecto_github.py
-          sed -i 's/android.api = 34/android.api = 34\nandroid.build_tools = 34.0.0/' buildozer.spec
 
       - name: Instalar herramientas de compilación Android
         run: |
           sudo apt-get update
-          sudo apt-get install -y git zip unzip openjdk-17-jdk python3-pip autoconf libtool pkg-config zlib1g-dev libncurses5-dev libncursesw5-dev libtinfo5 cmake libffi-dev libssl-dev automake
+          sudo apt-get install -y git zip unzip autoconf libtool pkg-config zlib1g-dev libncurses5-dev libncursesw5-dev libtinfo5 cmake libffi-dev libssl-dev automake
 
       - name: Instalar Buildozer y Cython
         run: |
@@ -39,9 +44,9 @@ jobs:
           SDK_MGR=$(find "$SDK_ROOT" -name "sdkmanager" -type f | head -n 1)
           if [ -n "$SDK_MGR" ]; then
             chmod +x "$SDK_MGR"
-            yes | "$SDK_MGR" --sdk_root="$SDK_ROOT" "build-tools;34.0.0" "platforms;android-34"
+            yes | "$SDK_MGR" --sdk_root="$SDK_ROOT" "build-tools;33.0.2" "platforms;android-33"
           fi
-          yes | buildozer android debug
+          buildozer android debug
 
       - name: Publicar APK para descarga
         uses: actions/upload-artifact@v4

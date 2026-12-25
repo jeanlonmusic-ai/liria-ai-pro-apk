@@ -90,7 +90,6 @@ def limpiar_y_reparar_py():
         ("https://wa.me" + "{", "https://wa.me" + chr(47) + "{"),
         ("https://wa.me" + "58", "https://wa.me" + chr(47) + "58"),
         ('"https://dolarapi.com"', '"https://dolarapi.com' + chr(47) + 'v1' + chr(47) + 'dolares' + chr(47) + 'oficial"'),
-        ('"https://google.com"', '"https://google.com"'),
         ('"https://google.com"', '"https://google.com' + chr(47) + 'search?q="'),
         ('"https://youtube.com"', '"https://youtube.com"'),
         ('"https://crunchyroll.com"', '"https://crunchyroll.com"'),

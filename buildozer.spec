@@ -12,12 +12,11 @@ android.permissions = INTERNET,ACCESS_NETWORK_STATE,ACCESS_WIFI_STATE,CAMERA,REC
 
 android.api = 34
 android.minapi = 24
-android.ndk = 25c
+android.ndk = 25b
 android.archs = arm64-v8a, armeabi-v7a
 android.allow_backup = True
 android.accept_sdk_license = True
 p4a.branch = develop
-p4a.extra_args = --blacklist=libtheora,libthorvg
 
 [buildozer]
 log_level = 2

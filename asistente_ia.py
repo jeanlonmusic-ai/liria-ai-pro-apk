@@ -17,6 +17,8 @@ procesar_restaurante_30x = _imp_opt("liria_restaurante_30x", "procesar_restauran
 procesar_corporativo_30x = _imp_opt("liria_corporativo_30x", "procesar_corporativo_30x")
 procesar_utilidades_pro = _imp_opt("liria_utilidades_pro", "procesar_utilidades_pro")
 procesar_manga_studio = _imp_opt("liria_manga_studio", "procesar_manga_studio")
+procesar_anime_studio_50x = _imp_opt("liria_anime_studio_50x", "procesar_anime_studio_50x")
+crear_o_mejorar_capitulo = _imp_opt("liria_mangaka_memoria", "crear_o_mejorar_capitulo")
 
 def _id_dev():
     try:
@@ -62,8 +64,15 @@ def responder_comando(texto_usuario):
         from datos_pago import guardar_metodo_pago
         return guardar_metodo_pago(m_mp.group(1), m_mp.group(2))
 
-    # 3. Suites Comerciales, Restaurante, Corporativo, Utilidades y Manga
+    # 3. Capítulos con Memoria Mangaka
+    if any(p in low for p in ["capitulo manga", "capítulo manga", "historia de kuro", "continua el manga", "continúa el manga"]):
+        res_mem = crear_o_mejorar_capitulo(num_capitulo=1, tema=t)
+        if res_mem:
+            return res_mem
+
+    # 4. Suites Comerciales, Restaurante, Corporativo, Utilidades, Manga y Anime 50x
     for fn in (
+        procesar_anime_studio_50x,
         procesar_manga_studio,
         procesar_cerebro_comercial,
         procesar_empresa_30x,
@@ -76,7 +85,7 @@ def responder_comando(texto_usuario):
         if res:
             return res
 
-    # 4. Generación de Arte / Imágenes Anime y Realistas
+    # 5. Generación de Arte / Imágenes Anime y Realistas
     m_art = re.match(r"^(?:dibuja|genera|crea)\s+(?:una\s+|un\s+)?(?:imagen|foto|ilustracion|ilustración|dibujo|anime)\s+(?:de|sobre)?\s*(.+)$", low)
     if m_art:
         from generador_arte import generar_imagen_liria
@@ -84,7 +93,7 @@ def responder_comando(texto_usuario):
         ruta, motor = generar_imagen_liria(m_art.group(1).strip(), estilo=estilo)
         return f"IMG_BIZ::{ruta}::Imagen generada con {motor}."
 
-    # 5. Control Nativo del Teléfono (Linterna y Abrir Apps)
+    # 6. Control Nativo del Teléfono (Linterna y Abrir Apps)
     if any(p in low for p in ["enciende la linterna", "prende la linterna", "activar linterna", "linterna on"]):
         from android_nativo import linterna_android
         return linterna_android(True)
@@ -99,7 +108,7 @@ def responder_comando(texto_usuario):
         if res_app:
             return res_app
 
-    # 6. Búsquedas Rápidas en Web / YouTube / Google
+    # 7. Búsquedas Rápidas en Web / YouTube / Google
     m_yt = re.match(r"^(?:busca\s+en\s+youtube|pon\s+en\s+youtube|youtube)\s+(.+)$", low)
     if m_yt:
         q = urllib.parse.quote(m_yt.group(1).strip())
@@ -114,20 +123,20 @@ def responder_comando(texto_usuario):
         except Exception: pass
         return f"Buscando '{m_gg.group(1).strip()}' en Google..."
 
-    # 7. Saludos y Respuestas Rápidas Locales
+    # 8. Saludos y Respuestas Rápidas Locales
     if low in ["hola", "hola liria", "buenos dias", "buenos días", "buenas tardes", "buenas noches", "hey"]:
-        return "¡Hola! Soy Liria AI 1000x PRO. Puedo llevar la caja e inventario de tu negocio, calcular tasa BCV, crear páginas de manga, limpiar virus o responder lo que necesites. ¿Qué hacemos hoy?"
+        return "¡Hola! Soy Liria AI 1000x PRO. Puedo llevar la caja e inventario de tu negocio, calcular tasa BCV, crear páginas de manga, escenas anime, limpiar virus o responder lo que necesites. ¿Qué hacemos hoy?"
 
     if "ayuda" in low or "que puedes hacer" in low or "qué puedes hacer" in low:
         return (
             "COMANDOS PRINCIPALES DE LIRIA AI PRO:\n"
             "• Negocio: 'registra venta 20$ camisa', 'corte de caja', 'dashboard', 'tasa bcv', '15 dolares a bolivares'\n"
-            "• Arte y Manga: 'crea pagina de manga de samurai | ¡Prepárate!', 'dibuja anime de dragón azul'\n"
+            "• Arte, Manga y Anime: 'crea pagina de manga de samurai | ¡Prepárate!', 'crea anime de duelo bajo la lluvia', 'dibuja anime de dragón azul'\n"
             "• Seguridad: 'limpiar virus', 'auditar seguridad'\n"
             "• Teléfono: 'enciende la linterna', 'abre whatsapp', 'busca en youtube música'"
         )
 
-    # 8. Respuesta Inteligente Online (con respaldo local si no hay internet)
+    # 9. Respuesta Inteligente Online (con respaldo local si no hay internet)
     resp_web = _respuesta_ia_web(t)
     if resp_web:
         return resp_web

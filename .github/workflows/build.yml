@@ -1,4 +1,4 @@
-name: Reparar y Compilar Liria APK
+name: Adaptar y Compilar APK Liria
 
 on:
   push:
@@ -9,7 +9,7 @@ jobs:
   build:
     runs-on: ubuntu-22.04
     steps:
-      - name: Descargar repositorio
+      - name: Descargar código
         uses: actions/checkout@v4
 
       - name: Configurar Python 3.10
@@ -17,25 +17,25 @@ jobs:
         with:
           python-version: '3.10'
 
-      - name: Ejecutar reparador automático
+      - name: Adaptar todo el proyecto automáticamente
         run: |
-          python reparar_todo_apk.py
+          python adaptar_proyecto_github.py
 
-      - name: Instalar dependencias del sistema
+      - name: Instalar herramientas de compilación Android
         run: |
           sudo apt-get update
           sudo apt-get install -y git zip unzip openjdk-17-jdk python3-pip autoconf libtool pkg-config zlib1g-dev libncurses5-dev libncursesw5-dev libtinfo5 cmake libffi-dev libssl-dev automake
 
-      - name: Instalar Buildozer y Cython compatible
+      - name: Instalar Buildozer y Cython
         run: |
           pip install --upgrade pip
           pip install "cython<3.0.0" buildozer virtualenv
 
-      - name: Compilar APK con Buildozer
+      - name: Compilar APK
         run: |
           yes | buildozer android debug
 
-      - name: Subir APK listo para descargar
+      - name: Publicar APK para descarga
         uses: actions/upload-artifact@v4
         with:
           name: Liria-AI-1000x-PRO-APK

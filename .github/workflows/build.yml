@@ -1,13 +1,14 @@
-name: Liria AI 1000x PRO - Compilación Turbo APK
+name: build
 
 on:
   push:
-    branches: [ main, master ]
+    branches: [ main ]
   workflow_dispatch:
 
 jobs:
   build:
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-latest
+
     steps:
       - name: Descargar código del repositorio
         uses: actions/checkout@v4
@@ -29,23 +30,22 @@ jobs:
           path: |
             ~/.buildozer
             .buildozer
-          key: ${{ runner.os }}-buildozer-api34-${{ hashFiles('buildozer.spec') }}
+          key: ${{ runner.os }}-buildozer-ndk28c-${{ hashFiles('buildozer.spec') }}
           restore-keys: |
-            ${{ runner.os }}-buildozer-api34-
-
-      #- name: Ejecutar reparador total 1000x
-       # run: |
-        #  python adaptar_proyecto_github.py
+            ${{ runner.os }}-buildozer-ndk28c-
 
       - name: Instalar dependencias de compilación Linux
         run: |
           sudo apt-get update
-          sudo apt-get install -y git zip unzip autoconf libtool pkg-config zlib1g-dev libncurses5-dev libncursesw5-dev libtinfo5 cmake libffi-dev libssl-dev automake ccache
+          sudo apt-get install -y git zip unzip autoconf libtool pkg-config zlib1g-dev libncurses5-dev libncursesw5-dev libtinfo5 cmake libffi-dev libssl-dev automake
 
       - name: Instalar Buildozer y Cython estable
         run: |
           pip install --upgrade pip
           pip install "cython<3.0.0" buildozer virtualenv
+
+      - name: Ejecutar reparación de NDK
+        run: python solucionar_ndk.py
 
       - name: Preparar Android SDK 34 y Aidl
         run: |
@@ -57,16 +57,10 @@ jobs:
             yes | "$SDK_MGR" --sdk_root="$SDK_ROOT" "platform-tools" "build-tools;34.0.0" "platforms;android-34"
           fi
 
-      - name: Aplicar parche de NDK
-        run: python fix_ndk.py
-
-      - name: Ejecutar reparación de NDK
-        run: python solucionar_ndk.py
-        
       - name: Compilar APK Final
         run: |
           set -o pipefail
-          buildozer android debug 2>&1 | tee build_log.txt
+          buildozer -v android debug 2>&1 | tee build_log.txt
 
       - name: Diagnóstico automático en caso de fallo
         if: failure()

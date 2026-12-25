@@ -33,9 +33,9 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-buildozer-api33-
 
-      - name: Ejecutar reparador total 1000x
-        run: |
-          python adaptar_proyecto_github.py
+      #- name: Ejecutar reparador total 1000x
+       # run: |
+        #  python adaptar_proyecto_github.py
 
       - name: Instalar dependencias de compilación Linux
         run: |

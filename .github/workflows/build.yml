@@ -29,9 +29,9 @@ jobs:
           path: |
             ~/.buildozer
             .buildozer
-          key: ${{ runner.os }}-buildozer-api33-${{ hashFiles('buildozer.spec') }}
+          key: ${{ runner.os }}-buildozer-api34-${{ hashFiles('buildozer.spec') }}
           restore-keys: |
-            ${{ runner.os }}-buildozer-api33-
+            ${{ runner.os }}-buildozer-api34-
 
       #- name: Ejecutar reparador total 1000x
        # run: |

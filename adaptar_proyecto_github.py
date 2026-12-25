@@ -176,7 +176,7 @@ source.dir = .
 source.include_exts = py,png,jpg,kv,atlas,json,npz
 source.exclude_dirs = tests, bin, .git, backup_urls_fix, cuarentena_virus, boveda_respaldo_cliente, build_apk_blindado
 version = 1.0.6
-requirements = python3,kivy==2.3.0,numpy==1.24.4,pillow,requests,urllib3,certifi,charset-normalizer,idna,openssl,android,pyjnius,plyer,wikipedia,beautifulsoup4,soupsieve
+requirements = python3,kivy==2.3.0,numpy,pillow,requests,urllib3,certifi,charset-normalizer,idna,openssl,android,pyjnius,plyer,wikipedia,beautifulsoup4,soupsieve
 orientation = portrait
 services = liriaservice:servicio_liria.py
 fullscreen = 0

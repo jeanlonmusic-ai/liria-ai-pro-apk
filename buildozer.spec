@@ -5,7 +5,8 @@ package.domain = org.liria.autonoma
 source.dir = .
 source.include_exts = py,png,jpg,kv,atlas,json,npz
 version = 1.0.5
-requirements = python3,kivy==2.3.0,numpy==1.26.4,pillow,requests,urllib3,certifi,android,pyjnius,plyer,wikipedia,beautifulsoup4,soupsieve
+requirements = python3,kivy==2.2.1,numpy==1.26.4,pillow,requests,urllib3,certifi,android,pyjnius,plyer,wikipedia,beautifulsoup4,soupsieve
+
 fullscreen = 0
 
 android.permissions = INTERNET,ACCESS_NETWORK_STATE,ACCESS_WIFI_STATE,CAMERA,RECORD_AUDIO

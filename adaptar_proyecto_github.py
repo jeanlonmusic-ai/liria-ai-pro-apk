@@ -87,7 +87,7 @@ def limpiar_y_reparar_py():
     reemplazos = [
         ("https://https://", "https://"),
         ("http://http://", "http://"),
-        ("https://wa.me{", "https://wa.me{"),
+                ("https://wa.me{", "https://wa.me{"),
         ("https://wa.me58", "https://wa.me"),
         ('"https://dolarapi.com"', '"https://dolarapi.com"'),
         ("'https://dolarapi.com'", "'https://dolarapi.com'"),
@@ -133,7 +133,7 @@ def limpiar_y_reparar_py():
             if "from kivy.utils import platform" in nuevo:
                 nuevo = nuevo.replace("from kivy.utils import platform", permisos_android, 1)
             else:
-                nuevo = permisos_android + "\n" + nuevo
+                nuevo = permisos_android + "\n" + nueo
 
         if nuevo != texto:
             with open(ruta, "w", encoding="utf-8") as f:

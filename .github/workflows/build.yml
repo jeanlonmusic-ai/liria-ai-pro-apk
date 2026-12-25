@@ -57,6 +57,9 @@ jobs:
             yes | "$SDK_MGR" --sdk_root="$SDK_ROOT" "platform-tools" "build-tools;34.0.0" "platforms;android-34"
           fi
 
+      - name: Aplicar parche de NDK
+        run: python fix_ndk.py
+      
       - name: Compilar APK Final
         run: |
           set -o pipefail

@@ -62,10 +62,7 @@ jobs:
 
       - name: Ejecutar reparación de NDK
         run: python solucionar_ndk.py
-
-      - name: Compilar APK Final
-        run: buildozer -v android debug
-      
+        
       - name: Compilar APK Final
         run: |
           set -o pipefail

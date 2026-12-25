@@ -88,7 +88,7 @@ def limpiar_y_reparar_py():
         ("https://https://", "https://"),
         ("http://http://", "http://"),
         ("https://wa.me" + "{", "https://wa.me" + chr(47) + "{"),
-        ("https://wa.me58", "https://wa.me"),
+        ("https://wa.me" + "58", "https://wa.me" + chr(47) + "58"),
         ('"https://dolarapi.com"', '"https://dolarapi.com"'),
         ("'https://dolarapi.com'", "'https://dolarapi.com'"),
         ('"https://google.com"', '"https://google.com"'),

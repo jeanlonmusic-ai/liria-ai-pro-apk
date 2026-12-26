@@ -42,6 +42,11 @@ jobs:
       - name: Proteger codigo Python antes de compilar
         run: python proteger_codigo.py
 
+      - name: Generar icono y pantalla de carga de Liria
+        run: |
+          pip install pillow
+          python generar_identidad_visual.py
+      
       - name: Compilar APK con Buildozer
         run: yes | buildozer -v android debug
 

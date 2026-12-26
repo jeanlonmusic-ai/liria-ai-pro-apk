@@ -5,7 +5,7 @@ package.domain = org.liria.autonoma
 source.dir = .
 source.include_exts = py,png,jpg,kv,atlas,json,npz
 source.exclude_dirs = tests, bin, .git, backup_urls_fix, cuarentena_virus, boveda_respaldo_cliente, build_apk_blindado, tmp_liria, salidas_liria
-version = 1.0.7
+version = 1.0.8
 requirements = python3,kivy==2.3.0,numpy,pillow,requests,urllib3,certifi,android,pyjnius,plyer,wikipedia,beautifulsoup4,edge-tts,aiohttp
 orientation = portrait
 services = liriaservice:servicio_liria.py
@@ -16,6 +16,7 @@ android.permissions = INTERNET,ACCESS_NETWORK_STATE,ACCESS_WIFI_STATE,CAMERA,REC
 android.api = 34
 android.minapi = 24
 android.ndk = 25b
+android.build_tools = 34.0.0
 android.archs = arm64-v8a, armeabi-v7a
 android.allow_backup = True
 android.accept_sdk_license = True

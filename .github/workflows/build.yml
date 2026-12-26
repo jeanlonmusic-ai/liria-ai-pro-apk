@@ -57,6 +57,7 @@ jobs:
         run: |
           set -o pipefail
           sed -i 's/android.ndk = 25b/android.ndk = 26b/g' buildozer.spec
+          sed -i 's/,wikipedia//g' buildozer.spec
           yes | buildozer -v android debug 2>&1 | tee build.log
 
       - name: Mostrar solo errores en pantalla

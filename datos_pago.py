@@ -1,4 +1,5 @@
 import os, json, time, urllib.request
+from urls_config import URL_BCV_OFICIAL
 
 ARCHIVO_METODOS_EXTRA = "metodos_pago_extra.json"
 
@@ -50,8 +51,8 @@ def obtener_tasa_bcv_segura():
         except Exception:
             pass
     try:
-        req = urllib.request.Request("https://dolarapi.com", headers={"User-Agent": "LiriaAI/2.0"})
-        with urllib.request.urlopen(req, timeout=4) as r:
+        req = urllib.request.Request(URL_BCV_OFICIAL, headers={"User-Agent": "LiriaAI/2.0"})
+        with urllib.request.urlopen(req, timeout=5) as r:
             tasa = float(json.loads(r.read().decode("utf-8")).get("promedio", 0))
             if tasa > 0:
                 json.dump({"tasa": tasa, "ts": ahora}, open("tasa_bcv_cache.json", "w", encoding="utf-8"))

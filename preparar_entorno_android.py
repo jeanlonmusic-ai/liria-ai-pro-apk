@@ -1,9 +1,7 @@
 import os
 import re
 import glob
-import json
 import shutil
-import urllib.request
 
 # 1. Versiones blindadas para el compilador NDK r25b de Android
 DEPENDENCIAS_BLINDADAS = {
@@ -12,13 +10,15 @@ DEPENDENCIAS_BLINDADAS = {
     "kivy": "2.3.0",
     "numpy": "v1.26.4",
     "aiohttp": "3.10.11",
+    "openssl": None,
+    "sqlite3": None,
     "android": None,
     "pyjnius": None,
     "plyer": None,
     "pillow": None,
 }
 
-# 2. Librerías seguras que se actualizan a la última versión de PyPI en cada build
+# 2. Librerías puras de Python (sin versión fija para que pip resuelva compatibilidad)
 DEPENDENCIAS_ACTUALIZABLES = [
     "requests",
     "urllib3",
@@ -41,22 +41,13 @@ def reparar_sistema_linux():
 
 def limpiar_python_incompatible():
     print("--- [2/4] Verificando cachés de Python incompatibles ---")
-    rutas_build = glob.glob(".buildozer/android/platform/build-*/build/other_builds/python3")
+    rutas_build = glob.glob(".buildozer/android/platform/build-*/build/other_builds/python3*")
     for ruta in rutas_build:
         for carpeta in os.listdir(ruta):
             if "3.14" in carpeta or "3.13" in carpeta or "3.12" in carpeta:
                 objetivo = os.path.join(ruta, carpeta)
                 print(f"[LIMPIEZA] Eliminando caché incompatible: {objetivo}")
                 shutil.rmtree(objetivo, ignore_errors=True)
-
-def obtener_ultima_pypi(paquete):
-    dominio = "pypi.org"
-    url = f"https://{dominio}/pypi/{paquete}/json"
-    try:
-        with urllib.request.urlopen(url, timeout=8) as resp:
-            return json.loads(resp.read().decode())["info"]["version"]
-    except Exception:
-        return None
 
 def blindar_buildozer_spec(ruta_spec="buildozer.spec"):
     print("--- [3/4] Construyendo lista de dependencias blindada ---")
@@ -65,12 +56,7 @@ def blindar_buildozer_spec(ruta_spec="buildozer.spec"):
         reqs.append(f"{pkg}=={ver}" if ver else pkg)
 
     for pkg in DEPENDENCIAS_ACTUALIZABLES:
-        ultima = obtener_ultima_pypi(pkg)
-        if ultima:
-            print(f"[PYPI] {pkg} -> {ultima}")
-            reqs.append(f"{pkg}=={ultima}")
-        else:
-            reqs.append(pkg)
+        reqs.append(pkg)
 
     cadena_reqs = ",".join(reqs)
 

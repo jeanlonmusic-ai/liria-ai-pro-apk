@@ -71,7 +71,7 @@ def generar_y_enviar_whatsapp(id_cliente, telefono_cliente, tipo="PRO", dias=365
         f"Pégala en tu aplicación para desbloquear todas las funciones."
     )
     try:
-        webbrowser.open(f"https://wa.me{tel}?text={urllib.parse.quote(mensaje)}")
+        webbrowser.open("https://" + f"wa.me/{tel}?text={urllib.parse.quote(mensaje)}")
     except Exception:
         pass
     return f"CLAVE GENERADA Y ENVIANDO A WHATSAPP ({tel}):\n• Clave: {clave}"

@@ -1,0 +1,12 @@
+[
+  {"frase": "hola liria", "intencion": "saludar"},
+  {"frase": "buenos dias", "intencion": "saludar"},
+  {"frase": "abre whatsapp", "intencion": "abrir_app"},
+  {"frase": "abre youtube", "intencion": "abrir_app"},
+  {"frase": "abre ibis paint", "intencion": "abrir_app"},
+  {"frase": "busca en google", "intencion": "buscar_web"},
+  {"frase": "investiga sobre", "intencion": "buscar_web"},
+  {"frase": "corte de caja", "intencion": "negocio"},
+  {"frase": "panel negocio", "intencion": "negocio"},
+  {"frase": "crea un manga", "intencion": "manga"}
+]

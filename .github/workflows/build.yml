@@ -58,7 +58,7 @@ jobs:
       - name: Mostrar solo errores en pantalla
         if: failure()
         run: |
-          grep -iE "ERROR|Traceback|Exception|fatal error|FAILED|Command failed|No module" build.log || tail -n 100 build.log
+          tail -n 80 build.log
 
 
       - name: Subir APK listo

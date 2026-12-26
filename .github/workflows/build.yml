@@ -32,10 +32,11 @@ jobs:
       - name: Instalar Android SDK Build-Tools 34.0.0
         run: |
           mkdir -p ~/.buildozer/android/platform/android-sdk/cmdline-tools
-          curl -fSL https://dl.google.com/android/repository/commandlinetools-linux-16111833_latest.zip -o cmdtools.zip
+          curl -fSL https://google.com -o cmdtools.zip
           unzip -q cmdtools.zip -d ~/.buildozer/android/platform/android-sdk/cmdline-tools
           mv ~/.buildozer/android/platform/android-sdk/cmdline-tools/cmdline-tools ~/.buildozer/android/platform/android-sdk/cmdline-tools/latest
           rm -f cmdtools.zip
+          ln -s ~/.buildozer/android/platform/android-sdk/cmdline-tools/latest ~/.buildozer/android/platform/android-sdk/tools
           yes | ~/.buildozer/android/platform/android-sdk/cmdline-tools/latest/bin/sdkmanager --sdk_root=$HOME/.buildozer/android/platform/android-sdk "platform-tools" "platforms;android-34" "build-tools;34.0.0"
 
       - name: Compilar APK con Buildozer

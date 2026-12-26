@@ -183,7 +183,7 @@ class LiriaAIProApp(App):
         acciones_rapidas = [
             ("Dashboard", (0.14, 0.36, 0.62, 1), "dashboard"),
             ("Tasa BCV", (0.12, 0.50, 0.68, 1), "tasa bcv"),
-            ("Manga AI", (0.55, 0.22, 0.72, 1), "crea pagina de manga de guerrero samurai | ¡No me rendiré!"),
+            b_wa.bind(on_press=lambda *a: webbrowser.open("https://" + f"wa.me/{PAGO_DATA['wa_num']}?text={urllib.parse.quote('Hola, envío comprobante para activar Liria AI 1000x PRO')}"))
             ("Antivirus", (0.78, 0.22, 0.30, 1), "limpiar virus"),
         ]
         for etq, col, cmd in acciones_rapidas:

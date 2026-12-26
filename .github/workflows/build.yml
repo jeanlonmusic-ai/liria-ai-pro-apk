@@ -44,9 +44,6 @@ jobs:
 
       - name: Compilar APK con Buildozer
         run: yes | buildozer -v android debug
-          
-      - name: Compilar APK con Buildozer
-        run: yes | buildozer -v android debug
 
       - name: Subir APK listo
         uses: actions/upload-artifact@v5

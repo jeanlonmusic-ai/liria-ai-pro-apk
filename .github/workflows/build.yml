@@ -49,7 +49,11 @@ jobs:
 
       - name: Preparar y blindar entorno Android
         run: python preparar_entorno_android.py
-          
+
+      - name: Mostrar solo errores en pantalla
+        if: failure()
+        run: grep -iE "ERROR|Traceback|Exception|fatal error|FAILED|Command failed|No module named|SyntaxError|ModuleNotFoundError|exit code 1" /home/runner/work/liria-ai-pro-apk/liria-ai-pro-apk/.buildozer/android/platform/build-*/dists/*/build.log 2>/dev/null || echo "Revisa los raw logs"
+      
       - name: Compilar APK con Buildozer
         run: yes | buildozer -v android debug
 

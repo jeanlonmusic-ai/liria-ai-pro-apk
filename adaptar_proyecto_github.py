@@ -194,15 +194,15 @@ android.allow_backup = True
 android.accept_sdk_license = True
 
 p4a.branch = develop
-p4a.extra_args = --blacklist=libtheora
+p4a.extra_args = --blacklist=libtheora,libthorvg
 
 [buildozer]
-log_level = 1
+log_level = 2
 warn_on_root = 0
 """
     with open("buildozer.spec", "w", encoding="utf-8") as f:
         f.write(spec)
-    print("[OK] buildozer.spec blindado (p4a.branch=develop + numpy==v1.26.4 + openssl + API 34).")
+    print("[OK] buildozer.spec blindado (p4a.branch=develop + numpy==v1.26.4 + openssl + blacklist libtheora/libthorvg + API 34).")
 
 if __name__ == "__main__":
     auto_sanitizar_scripts_github()

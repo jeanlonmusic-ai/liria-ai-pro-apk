@@ -50,12 +50,16 @@ jobs:
       - name: Preparar y blindar entorno Android
         run: python preparar_entorno_android.py
 
+      - name: Compilar APK con Buildozer
+        run: |
+          set -o pipefail
+          yes | buildozer -v android debug 2>&1 | tee build.log
+
       - name: Mostrar solo errores en pantalla
         if: failure()
-        run: grep -iE "ERROR|Traceback|Exception|fatal error|FAILED|Command failed|No module named|SyntaxError|ModuleNotFoundError|exit code 1" /home/runner/work/liria-ai-pro-apk/liria-ai-pro-apk/.buildozer/android/platform/build-*/dists/*/build.log 2>/dev/null || echo "Revisa los raw logs"
-      
-      - name: Compilar APK con Buildozer
-        run: yes | buildozer -v android debug
+        run: |
+          grep -iE "ERROR|Traceback|Exception|fatal error|FAILED|Command failed|No module" build.log || tail -n 100 build.log
+
 
       - name: Subir APK listo
         uses: actions/upload-artifact@v5

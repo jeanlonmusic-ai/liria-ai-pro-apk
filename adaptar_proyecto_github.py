@@ -175,7 +175,7 @@ source.include_exts = py,png,jpg,kv,atlas,json,npz
 source.exclude_dirs = tests, bin, .git, .github, .buildozer, backup_urls_fix, cuarentena_virus, boveda_respaldo_cliente, build_apk_blindado, tmp_liria, salidas_liria
 source.exclude_patterns = fix_*.py, reparar_*.py, adaptar_*.py, solucionar_*.py, proteger_codigo.py, generar_identidad_visual.py, *.md, LICENSE
 version = 1.0.8
-requirements = python3,kivy==2.3.0,numpy,pillow,requests,urllib3,certifi,android,pyjnius,plyer,wikipedia,beautifulsoup4,edge-tts,aiohttp
+requirements = python3,kivy==2.3.0,numpy==v1.26.4,pillow,requests,urllib3,certifi,android,pyjnius,plyer,wikipedia,beautifulsoup4,edge-tts,aiohttp
 orientation = portrait
 services = liriaservice:servicio_liria.py
 fullscreen = 0
@@ -194,12 +194,12 @@ android.allow_backup = True
 android.accept_sdk_license = True
 
 [buildozer]
-log_level = 2
+log_level = 1
 warn_on_root = 0
 """
     with open("buildozer.spec", "w", encoding="utf-8") as f:
         f.write(spec)
-    print("[OK] buildozer.spec blindado (arm64-v8a + armeabi-v7a + API 34).")
+    print("[OK] buildozer.spec blindado (numpy==v1.26.4 + arm64-v8a + armeabi-v7a + API 34).")
 
 if __name__ == "__main__":
     auto_sanitizar_scripts_github()

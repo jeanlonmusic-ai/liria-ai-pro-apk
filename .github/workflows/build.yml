@@ -56,7 +56,6 @@ jobs:
       - name: Compilar APK con Buildozer
         run: |
           set -o pipefail
-          sed -i 's/p4a.branch = develop/p4a.branch = master/g' buildozer.spec
           yes | buildozer -v android debug 2>&1 | tee build.log
 
       - name: Mostrar solo errores en pantalla

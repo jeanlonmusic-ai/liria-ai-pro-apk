@@ -13,6 +13,8 @@ from kivy.clock import Clock
 from kivy.metrics import dp
 from kivy.utils import platform
 
+from permisos_android import solicitar_permisos_liria
+from respaldo_usuario import crear_respaldo_liria
 from boveda_cripto import activar_watchdog_global
 from centinela_supremo import defensa_suprema_arranque, activar_pantalla_antiespia
 from fortaleza_liria import verificar_integridad_nucleo, mantenimiento_preventivo
@@ -31,6 +33,7 @@ from android_nativo import hablar_android, escuchar_voz_android, compartir_archi
 from licencias import verificar_licencia, usos_gratis_restantes, registrar_uso_gratis, activar_con_clave, detalle_licencia_actual
 from datos_pago import PAGO_DATA, obtener_texto_pago_completo, obtener_texto_copiar_pago
 from conciencia_viva import obtener_pulso_vital
+
 Window.clearcolor = (0.04, 0.06, 0.11, 1)
 
 def _forzar_vertical_android():
@@ -68,9 +71,13 @@ class LiriaApp(App):
         self.raiz.add_widget(PantallaAccesoLiria(on_login_ok=self.iniciar_espacio_principal))
         return self.raiz
 
+    def on_start(self):
+        solicitar_permisos_liria()
+
     def on_resume(self):
         _forzar_vertical_android()
         return True
+
     def iniciar_espacio_principal(self, perfil):
         self.perfil_activo = perfil
         self.raiz.clear_widgets()
@@ -94,6 +101,10 @@ class LiriaApp(App):
             b_cr.bind(on_press=lambda *a: abrir_panel_creador_supremo(self))
             top.add_widget(b_cr)
         cont.add_widget(top)
+
+        self.lbl_barra_vivo = Label(text=obtener_barra_resumen_vivo(), markup=True, size_hint_y=None, height=dp(24), font_size="12sp")
+        cont.add_widget(self.lbl_barra_vivo)
+
         self.scroll = ScrollView(size_hint=(1, 1))
         self.chat_box = BoxLayout(orientation="vertical", size_hint_y=None, spacing=dp(8), padding=dp(6))
         self.chat_box.bind(minimum_height=self.chat_box.setter("height"))
@@ -158,9 +169,15 @@ class LiriaApp(App):
 
     def enviar_mensaje(self, *args):
         txt = self.entrada.text.strip()
-        if not txt: return
+        if not txt:
+            return
         self.entrada.text = ""
         self.agregar_chat("Tú", txt)
+
+        if txt.lower() in ("respaldo", "crear respaldo", "guardar respaldo", "guardar memoria"):
+            _, msg_resp = crear_respaldo_liria()
+            self.agregar_chat("Liria AI", msg_resp)
+            return
 
         activa, _ = verificar_licencia()
         if not activa and not self.perfil_activo.get("creador"):
@@ -178,8 +195,6 @@ class LiriaApp(App):
 
         threading.Thread(target=_procesar, daemon=True).start()
 
-        self.lbl_barra_vivo = Label(text=obtener_barra_resumen_vivo(), markup=True, size_hint_y=None, height=dp(24), font_size="12sp")
-        cont.add_widget(self.lbl_barra_vivo)
     def _mostrar_respuesta(self, resp):
         self.agregar_chat("Liria AI", resp)
         self.refrescar_barra()

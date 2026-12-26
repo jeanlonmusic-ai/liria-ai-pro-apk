@@ -1,0 +1,9 @@
+.buildozer/
+bin/
+__pycache__/
+*.pyc
+*.pyo
+*.db
+*.sqlite3
+.env
+config_secreta.json

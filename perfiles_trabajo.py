@@ -55,7 +55,7 @@ def generar_acceso_trabajador_remoto(nombre, id_dispositivo, tel_whatsapp=""):
         tel = re.sub(r"\D", "", str(tel_whatsapp))
         if tel.startswith("0"): tel = "58" + tel[1:]
         msg = f"Hola {nom.title()}, aquí tienes tu acceso gratuito de *Trabajador Autorizado* en *Liria AI 1000x PRO*:\n\n🔑 *Clave:* `{clave}`\n📱 *ID:* {id_dev}\n\nPégala en tu app para entrar a trabajar."
-        try: webbrowser.open(f"https://wa.me/{tel}?text={urllib.parse.quote(msg)}")
+        try: webbrowser.open("https://" + f"wa.me/{tel}?text={urllib.parse.quote(msg)}")
         except Exception: pass
 
     return f"TRABAJADOR AUTORIZADO (ACCESO GRATIS ACTIVO):\n• Empleado: {nom.title()}\n• ID Dispositivo: {id_dev}\n• Clave de Trabajo: {clave}\n(Control de seguridad activo: requiere tu confirmación cada 7 días o puedes expulsarlo cuando quieras)."

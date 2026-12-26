@@ -44,9 +44,10 @@ jobs:
             ${{ runner.os }}-buildozer-ndk28c-
 
       - name: Instalar dependencias de compilación Linux
-        run: |
-          sudo apt-get update
-          sudo ln -sf /usr/lib/x86_64-linux-gnu/libtinfo.so.6 /usr/lib/x86_64-linux-gnu/libtinfo.so.5
+        run: | 
+             sudo apt-get update
+             sudo apt-get install -y build-essential git zip unzip autoconf libtool libltdl-dev pkg-config zlib1g-dev libncurses-dev libtinfo6 cmake libffi-dev libssl-dev
+             sudo ln -sf /usr/lib/x86_64-linux-gnu/libtinfo.so.6 /usr/lib/x86_64-linux-gnu/libtinfo.so.5
 
       - name: Instalar Buildozer y Cython estable
         run: |

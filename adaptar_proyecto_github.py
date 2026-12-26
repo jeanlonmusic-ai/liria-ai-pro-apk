@@ -7,7 +7,7 @@ MODULOS_STD_Y_PIP = {
     "io", "copy", "collections", "itertools", "functools", "pathlib", "platform",
     "socket", "ssl", "http", "csv", "zipfile", "py_compile", "traceback",
     "kivy", "numpy", "PIL", "requests", "urllib3", "certifi", "plyer", "jnius",
-    "android", "wikipedia", "bs4"
+    "android", "wikipedia", "bs4", "edge_tts", "aiohttp"
 }
 
 def auto_sanitizar_scripts_github():
@@ -131,7 +131,7 @@ def limpiar_y_reparar_py():
             if "from kivy.utils import platform" in nuevo:
                 nuevo = nuevo.replace("from kivy.utils import platform", permisos_android, 1)
             else:
-                nuevo = permisos_android + "\n" + nueo
+                nuevo = permisos_android + "\n" + nuevo
 
         if nuevo != texto:
             with open(ruta, "w", encoding="utf-8") as f:
@@ -172,23 +172,26 @@ package.name = liria1000x
 package.domain = org.liria.autonoma
 source.dir = .
 source.include_exts = py,png,jpg,kv,atlas,json,npz
-source.exclude_dirs = tests, bin, .git, backup_urls_fix, cuarentena_virus, boveda_respaldo_cliente, build_apk_blindado
-version = 1.0.6
-requirements = python3,kivy==2.3.0,numpy,pillow,requests,urllib3,certifi,charset-normalizer,idna,openssl,android,pyjnius,plyer,wikipedia,beautifulsoup4,soupsieve
+source.exclude_dirs = tests, bin, .git, .github, .buildozer, backup_urls_fix, cuarentena_virus, boveda_respaldo_cliente, build_apk_blindado, tmp_liria, salidas_liria
+source.exclude_patterns = fix_*.py, reparar_*.py, adaptar_*.py, solucionar_*.py, proteger_codigo.py, generar_identidad_visual.py, *.md, LICENSE
+version = 1.0.8
+requirements = python3,kivy==2.3.0,numpy,pillow,requests,urllib3,certifi,android,pyjnius,plyer,wikipedia,beautifulsoup4,edge-tts,aiohttp
 orientation = portrait
 services = liriaservice:servicio_liria.py
 fullscreen = 0
 
-android.permissions = INTERNET,ACCESS_NETWORK_STATE,ACCESS_WIFI_STATE,CAMERA,RECORD_AUDIO,VIBRATE,WAKE_LOCK,READ_EXTERNAL_STORAGE,WRITE_EXTERNAL_STORAGE,READ_MEDIA_IMAGES,READ_MEDIA_AUDIO,FOREGROUND_SERVICE
+icon.filename = %(source.dir)s/icon.png
+presplash.filename = %(source.dir)s/presplash.png
 
-android.api = 33
-android.build_tools = 33.0.2
+android.permissions = INTERNET,ACCESS_NETWORK_STATE,ACCESS_WIFI_STATE,CAMERA,RECORD_AUDIO,VIBRATE,WAKE_LOCK,FOREGROUND_SERVICE,READ_EXTERNAL_STORAGE,WRITE_EXTERNAL_STORAGE
+
+android.api = 34
 android.minapi = 24
 android.ndk = 25b
-android.archs = arm64-v8a
+android.build_tools = 34.0.0
+android.archs = arm64-v8a, armeabi-v7a
 android.allow_backup = True
 android.accept_sdk_license = True
-p4a.branch = develop
 
 [buildozer]
 log_level = 2
@@ -196,7 +199,7 @@ warn_on_root = 0
 """
     with open("buildozer.spec", "w", encoding="utf-8") as f:
         f.write(spec)
-    print("[OK] buildozer.spec blindado (arm64-v8a + API 33 + p4a develop).")
+    print("[OK] buildozer.spec blindado (arm64-v8a + armeabi-v7a + API 34).")
 
 if __name__ == "__main__":
     auto_sanitizar_scripts_github()

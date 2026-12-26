@@ -33,7 +33,7 @@ android.accept_sdk_license = True
 # Usa la rama develop que corrige el error de pip (open_rich_spinner)
 p4a.branch = develop
 # Evita el error conocido de compilación de libtheora en p4a develop
-p4a.extra_args = --blacklist=libtheora
+p4a.extra_args = --blacklist=libtheora,libthorvg
 
 [buildozer]
 log_level = 2

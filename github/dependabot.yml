@@ -1,0 +1,13 @@
+version: 2
+updates:
+  # Mantiene actualizadas las acciones de GitHub (.github/workflows/)
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly" # Revisa actualizaciones una vez por semana
+
+  # Mantiene actualizadas tus librerías de Python si tienes requirements.txt
+  - package-ecosystem: "pip"
+    directory: "/"
+    schedule:
+      interval: "weekly"

@@ -46,7 +46,10 @@ jobs:
         run: |
           pip install pillow
           python generar_identidad_visual.py
-      
+
+      - name: Preparar y blindar entorno Android
+        run: python preparar_entorno_android.py
+          
       - name: Compilar APK con Buildozer
         run: yes | buildozer -v android debug
 

@@ -50,6 +50,9 @@ jobs:
       - name: Preparar y blindar entorno Android
         run: python preparar_entorno_android.py
 
+      - name: Ejecutar Blindaje Total Maestro
+        run: python blindaje_total_apk.py
+
       - name: Compilar APK con Buildozer
         run: |
           set -o pipefail
@@ -58,8 +61,7 @@ jobs:
       - name: Mostrar solo errores en pantalla
         if: failure()
         run: |
-          tail -n 80 build.log
-
+          [ -f build.log ] && tail -n 200 build.log || echo "No se genero build.log"
 
       - name: Subir APK listo
         uses: actions/upload-artifact@v5

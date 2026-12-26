@@ -1,144 +1,120 @@
-import os, re, json, urllib.parse, urllib.request, webbrowser
+from doble_biometria_creador import registrar_cedula_creador, verificar_cedula_creador, estado_doble_biometria
+from fabrica_apps_creador import construir_nueva_aplicacion, crear_videojuego_aaa, crear_anime_top1, crear_manga_top1_liria
+from guardian_cliente import procesar_guardian_cliente
+from perfiles_trabajo import procesar_perfiles_trabajo
+from pases_promo import procesar_comandos_promo
+from antivirus_supremo import procesar_antivirus
+from liria_ambicion import registrar_evolucion_mental
+from cerebro_humano_liria import pensar_como_humano
+from red_companera_liria import consultar_red_companera
+from red_companera_aether import consultar_red_aether
+from red_companero_orion import consultar_red_orion
+from escudo_10000x import ejecutar_poderes_dinamicos
+from liria_autopromo import procesar_autopromo
+from liria_corporativo_pro import procesar_corporativo_pro
+from liria_beyond_top1 import procesar_beyond_top1
+from liria_top1_pro import procesar_top1_pro
+from liria_gamificacion import procesar_gamificacion
+from liria_cerebro_comercial import procesar_cerebro_comercial
+from liria_restaurante_30x import procesar_restaurante_30x
+from liria_empresa_30x import procesar_empresa_30x
+from liria_estudio_creador import procesar_estudio_creador
+from liria_entretenimiento import procesar_entretenimiento
+from liria_juegos_rpg import procesar_juegos_rpg
+from liria_negocios import procesar_negocios
+from liria_utilidades_pro import procesar_utilidades_pro
+from liria_charla_local import conversar_local
+from personalidad_humana import humanizar_respuesta
+from autodesarrollo import ejecutar_autodesarrollo
+from respondedor import es_pregunta_o_consulta, responder_pregunta
+from liria_comandos import ejecutar_accion
+from buscador_google import buscar_en_google
+from entrenar_asistente import entrenar, tokenizar
+from licencias import obtener_id_dispositivo
+from liria_anime_studio_50x import procesar_anime_studio_50x
+from liria_voces_anime import procesar_voces_anime
+from liria_mangaka_memoria import procesar_mangaka_memoria
+import numpy as np, json, os, re
 
-def _imp_opt(mod, fn):
-    try:
-        return getattr(__import__(mod, fromlist=[fn]), fn)
-    except Exception:
-        return lambda *a, **k: None
+def cargar_modelo():
+    if not os.path.exists("modelo_asistente.npz"):
+        entrenar()
+    datos = np.load("modelo_asistente.npz")
+    return datos["W1"], datos["b1"], datos["W2"], datos["b2"], list(datos["vocabulario"]), list(datos["intenciones"])
 
-procesar_antivirus = _imp_opt("antivirus_supremo", "procesar_antivirus")
-procesar_guardian_cliente = _imp_opt("guardian_cliente", "procesar_guardian_cliente")
-procesar_perfiles_trabajo = _imp_opt("perfiles_trabajo", "procesar_perfiles_trabajo")
-procesar_comandos_promo = _imp_opt("pases_promo", "procesar_comandos_promo")
-procesar_cerebro_comercial = _imp_opt("liria_cerebro_comercial", "procesar_cerebro_comercial")
-procesar_negocios = _imp_opt("liria_negocios", "procesar_negocios")
-procesar_empresa_30x = _imp_opt("liria_empresa_30x", "procesar_empresa_30x")
-procesar_restaurante_30x = _imp_opt("liria_restaurante_30x", "procesar_restaurante_30x")
-procesar_corporativo_30x = _imp_opt("liria_corporativo_30x", "procesar_corporativo_30x")
-procesar_utilidades_pro = _imp_opt("liria_utilidades_pro", "procesar_utilidades_pro")
-procesar_manga_studio = _imp_opt("liria_manga_studio", "procesar_manga_studio")
-procesar_anime_studio_50x = _imp_opt("liria_anime_studio_50x", "procesar_anime_studio_50x")
-crear_o_mejorar_capitulo = _imp_opt("liria_mangaka_memoria", "crear_o_mejorar_capitulo")
+def predecir_intencion(texto):
+    W1, b1, W2, b2, vocabulario, intenciones = cargar_modelo()
+    tokens = set(tokenizar(texto))
+    x = np.array([[1.0 if w in tokens else 0.0 for w in vocabulario]])
+    a1 = np.maximum(0, x @ W1 + b1)
+    z2 = a1 @ W2 + b2
+    exp_x = np.exp(z2 - np.max(z2, axis=1, keepdims=True))
+    probs = exp_x / np.sum(exp_x, axis=1, keepdims=True)
+    idx = np.argmax(probs)
+    return intenciones[idx], float(probs[0][idx])
 
-def _id_dev():
-    try:
-        from licencias import obtener_id_dispositivo
-        return obtener_id_dispositivo()
-    except Exception:
-        return ""
+def responder_comando(texto_usuario, historial_chat="", perfil=None):
+    low_in = texto_usuario.strip().lower()
+    id_dev = obtener_id_dispositivo()
 
-def _respuesta_ia_web(pregunta):
-    try:
-        q = urllib.parse.quote(f"Responde en español de forma clara, útil y amable como Liria AI: {pregunta[:300]}")
-        url = f"https://pollinations.ai{q}"
-        req = urllib.request.Request(url, headers={"User-Agent": "LiriaAI/2.0"})
-        with urllib.request.urlopen(req, timeout=12) as r:
-            txt = r.read().decode("utf-8", errors="ignore").strip()
-            if txt and len(txt) > 3:
-                return txt
-    except Exception:
-        pass
-    return None
+    if any(p in low_in for p in ["tasa bcv", "precio dolar", "cuanto esta el dolar", "dolar hoy"]):
+        from datos_pago import obtener_tasa_bcv_segura
+        tasa = obtener_tasa_bcv_segura()
+        return f"TASA OFICIAL BCV HOY: {tasa:,.2f} Bs. por $1 USD." if tasa > 0 else "Sin conexión BCV ahora mismo."
 
-def responder_comando(texto_usuario):
-    t = texto_usuario.strip()
-    if not t:
-        return "Dime en qué puedo ayudarte hoy."
-    low = t.lower()
+    if "estado biometria" in low_in or "estado doble biometria" in low_in:
+        return estado_doble_biometria()
 
-    # 1. Seguridad, Antivirus, Pases Promo y Trabajadores
-    id_actual = _id_dev()
-    for fn in (
-        lambda x: procesar_antivirus(x),
-        lambda x: procesar_guardian_cliente(x),
-        lambda x: procesar_perfiles_trabajo(x, id_actual),
-        lambda x: procesar_comandos_promo(x, id_actual),
+    r_ego = registrar_evolucion_mental(texto_usuario)
+    if r_ego:
+        return r_ego
+
+    for modulo in (
+        lambda t: procesar_guardian_cliente(t),
+        lambda t: procesar_antivirus(t),
+        lambda t: procesar_perfiles_trabajo(t, id_dev),
+        lambda t: procesar_comandos_promo(t, id_dev),
+        lambda t: procesar_voces_anime(t),
+        lambda t: procesar_anime_studio_50x(t),
+        lambda t: procesar_mangaka_memoria(t),
+        lambda t: procesar_corporativo_pro(t, perfil),
+        lambda t: procesar_beyond_top1(t),
+        lambda t: procesar_top1_pro(t),
+        lambda t: procesar_gamificacion(t),
+        lambda t: procesar_cerebro_comercial(t),
+        lambda t: procesar_restaurante_30x(t),
+        lambda t: procesar_empresa_30x(t),
+        lambda t: procesar_estudio_creador(t),
+        lambda t: procesar_entretenimiento(t),
+        lambda t: procesar_juegos_rpg(t),
+        lambda t: procesar_negocios(t),
+        lambda t: procesar_utilidades_pro(t),
+        lambda t: ejecutar_poderes_dinamicos(t, perfil),
+        lambda t: procesar_autopromo(t),
+        lambda t: ejecutar_accion(t, historial_chat),
     ):
-        res = fn(t)
-        if res:
-            return res
+        try:
+            res = modulo(texto_usuario)
+            if res:
+                return res
+        except Exception:
+            pass
 
-    # 2. Gestión de Métodos de Pago del Creador
-    m_mp = re.match(r"^(?:agrega|añade|guarda)\s+metodo\s+de\s+pago\s+([^:]+):\s*(.+)$", t, re.IGNORECASE)
-    if m_mp:
-        from datos_pago import guardar_metodo_pago
-        return guardar_metodo_pago(m_mp.group(1), m_mp.group(2))
+    if any(p in low_in for p in ["autodesarrollate", "autodesarróllate", "evoluciona", "estudia por tu cuenta"]):
+        return humanizar_respuesta(ejecutar_autodesarrollo(), texto_usuario)
 
-    # 3. Capítulos con Memoria Mangaka
-    if any(p in low for p in ["capitulo manga", "capítulo manga", "historia de kuro", "continua el manga", "continúa el manga"]):
-        res_mem = crear_o_mejorar_capitulo(num_capitulo=1, tema=t)
-        if res_mem:
-            return res_mem
+    if es_pregunta_o_consulta(texto_usuario):
+        resp_q = responder_pregunta(texto_usuario)
+        if resp_q:
+            return humanizar_respuesta(resp_q, texto_usuario)
 
-    # 4. Suites Comerciales, Restaurante, Corporativo, Utilidades, Manga y Anime 50x
-    for fn in (
-        procesar_anime_studio_50x,
-        procesar_manga_studio,
-        procesar_cerebro_comercial,
-        procesar_empresa_30x,
-        procesar_restaurante_30x,
-        procesar_corporativo_30x,
-        procesar_negocios,
-        procesar_utilidades_pro,
-    ):
-        res = fn(t)
-        if res:
-            return res
+    for red in (consultar_red_companera, consultar_red_aether, consultar_red_orion):
+        r_red = red(texto_usuario)
+        if r_red:
+            return r_red
 
-    # 5. Generación de Arte / Imágenes Anime y Realistas
-    m_art = re.match(r"^(?:dibuja|genera|crea)\s+(?:una\s+|un\s+)?(?:imagen|foto|ilustracion|ilustración|dibujo|anime)\s+(?:de|sobre)?\s*(.+)$", low)
-    if m_art:
-        from generador_arte import generar_imagen_liria
-        estilo = "anime" if any(w in low for w in ["anime", "manga", "waifu", "chica", "guerrero"]) else "realista"
-        ruta, motor = generar_imagen_liria(m_art.group(1).strip(), estilo=estilo)
-        return f"IMG_BIZ::{ruta}::Imagen generada con {motor}."
+    r_hum = pensar_como_humano(texto_usuario, perfil)
+    if r_hum:
+        return r_hum
 
-    # 6. Control Nativo del Teléfono (Linterna y Abrir Apps)
-    if any(p in low for p in ["enciende la linterna", "prende la linterna", "activar linterna", "linterna on"]):
-        from android_nativo import linterna_android
-        return linterna_android(True)
-    if any(p in low for p in ["apaga la linterna", "desactivar linterna", "linterna off"]):
-        from android_nativo import linterna_android
-        return linterna_android(False)
-
-    m_app = re.match(r"^(?:abre|abrir|inicia)\s+(.+)$", low)
-    if m_app:
-        from android_nativo import abrir_app_android
-        res_app = abrir_app_android(m_app.group(1).strip())
-        if res_app:
-            return res_app
-
-    # 7. Búsquedas Rápidas en Web / YouTube / Google
-    m_yt = re.match(r"^(?:busca\s+en\s+youtube|pon\s+en\s+youtube|youtube)\s+(.+)$", low)
-    if m_yt:
-        q = urllib.parse.quote(m_yt.group(1).strip())
-        try: webbrowser.open(f"https://youtube.com{q}")
-        except Exception: pass
-        return f"Buscando '{m_yt.group(1).strip()}' en YouTube..."
-
-    m_gg = re.match(r"^(?:busca\s+en\s+google|investiga|buscar)\s+(.+)$", low)
-    if m_gg:
-        q = urllib.parse.quote(m_gg.group(1).strip())
-        try: webbrowser.open(f"https://google.com{q}")
-        except Exception: pass
-        return f"Buscando '{m_gg.group(1).strip()}' en Google..."
-
-    # 8. Saludos y Respuestas Rápidas Locales
-    if low in ["hola", "hola liria", "buenos dias", "buenos días", "buenas tardes", "buenas noches", "hey"]:
-        return "¡Hola! Soy Liria AI 1000x PRO. Puedo llevar la caja e inventario de tu negocio, calcular tasa BCV, crear páginas de manga, escenas anime, limpiar virus o responder lo que necesites. ¿Qué hacemos hoy?"
-
-    if "ayuda" in low or "que puedes hacer" in low or "qué puedes hacer" in low:
-        return (
-            "COMANDOS PRINCIPALES DE LIRIA AI PRO:\n"
-            "• Negocio: 'registra venta 20$ camisa', 'corte de caja', 'dashboard', 'tasa bcv', '15 dolares a bolivares'\n"
-            "• Arte, Manga y Anime: 'crea pagina de manga de samurai | ¡Prepárate!', 'crea anime de duelo bajo la lluvia', 'dibuja anime de dragón azul'\n"
-            "• Seguridad: 'limpiar virus', 'auditar seguridad'\n"
-            "• Teléfono: 'enciende la linterna', 'abre whatsapp', 'busca en youtube música'"
-        )
-
-    # 9. Respuesta Inteligente Online (con respaldo local si no hay internet)
-    resp_web = _respuesta_ia_web(t)
-    if resp_web:
-        return resp_web
-
-    return f"He recibido tu consulta: '{t}'. Actualmente estás en modo sin conexión; puedes usar todas las herramientas de Negocio, Inventario, Calculadora, Manga Local y Seguridad offline, o conectarte a internet para consultas abiertas."
+    return humanizar_respuesta(conversar_local(texto_usuario), texto_usuario)

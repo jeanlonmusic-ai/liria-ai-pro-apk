@@ -8,6 +8,7 @@ import urllib.request
 # 1. Versiones blindadas para el compilador NDK r25b de Android
 DEPENDENCIAS_BLINDADAS = {
     "python3": "3.11.9",
+    "hostpython3": "3.11.9",
     "kivy": "2.3.0",
     "numpy": "v1.26.4",
     "aiohttp": "3.10.11",
@@ -49,7 +50,8 @@ def limpiar_python_incompatible():
                 shutil.rmtree(objetivo, ignore_errors=True)
 
 def obtener_ultima_pypi(paquete):
-    url = f"https://pypi.org{paquete}/json"
+    dominio = "pypi.org"
+    url = f"https://{dominio}/pypi/{paquete}/json"
     try:
         with urllib.request.urlopen(url, timeout=8) as resp:
             return json.loads(resp.read().decode())["info"]["version"]

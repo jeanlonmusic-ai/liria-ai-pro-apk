@@ -43,7 +43,6 @@ def _dibujar_respaldo_keyframe_anime(prompt_escena, w, h, semilla):
     img = Image.new("RGB", (w, h), (12, 16, 30))
     draw = ImageDraw.Draw(img)
 
-    # Cielo nocturno anime con degradado atmosférico
     for y in range(0, h, 4):
         ratio = y / max(1, h)
         c = (
@@ -53,14 +52,12 @@ def _dibujar_respaldo_keyframe_anime(prompt_escena, w, h, semilla):
         )
         draw.line([(0, y), (w, y)], fill=c, width=4)
 
-    # Luna llena anime con halo luminoso
     cx, cy = w // 2, int(h * 0.30)
     color_halo = (255, 190, 50) if es_choque else ((0, 195, 255) if es_zed else (90, 175, 255))
     for rad in range(175, 65, -14):
         draw.ellipse([cx - rad, cy - rad, cx + rad, cy + rad], fill=color_halo)
     draw.ellipse([cx - 64, cy - 64, cx + 64, cy + 64], fill=(242, 250, 255))
 
-    # Rascacielos y luces de neón de fondo
     for bx in range(0, w, 68):
         bh = rng.randint(int(h * 0.25), int(h * 0.52))
         draw.rectangle([bx, h - bh, bx + 60, h], fill=(8, 11, 20), outline=(28, 48, 78), width=2)
@@ -68,7 +65,6 @@ def _dibujar_respaldo_keyframe_anime(prompt_escena, w, h, semilla):
             if rng.random() > 0.4:
                 draw.rectangle([bx + 12, wy, bx + 24, wy + 10], fill=(0, 225, 255) if es_zed else (255, 200, 60))
 
-    # Líneas de energía sakuga si hay choque de espadas
     if es_choque:
         ox, oy = w // 2, int(h * 0.48)
         for ang in range(0, 360, 10):
@@ -80,32 +76,25 @@ def _dibujar_respaldo_keyframe_anime(prompt_escena, w, h, semilla):
                 width=3
             )
 
-    # Personaje estilo anime en primer plano
     px, py = w // 2, int(h * 0.52)
-    # Capa / hombros
     draw.polygon([(px - 170, h - 180), (px + 170, h - 180), (px + 95, py + 25), (px - 95, py + 25)], fill=(12, 15, 24), outline=(0, 220, 255) if es_zed else (235, 60, 80), width=3)
     if not es_zed:
-        # Bufanda carmesí ondeando al viento
         draw.polygon([(px - 95, py + 28), (px + 95, py + 28), (px + 210, py + 85), (px - 150, py + 65)], fill=(215, 32, 55))
-    # Rostro anime estilizado
     draw.polygon([(px - 68, py - 85), (px + 68, py - 85), (px + 56, py - 10), (px, py + 32), (px - 56, py - 10)], fill=(242, 218, 202))
-    # Cabello anime con mechones afilados
     color_pelo = (18, 22, 34) if not es_zed else (235, 240, 250)
     draw.polygon([(px - 82, py - 55), (px - 60, py - 145), (px - 15, py - 110), (px + 12, py - 155), (px + 55, py - 115), (px + 84, py - 55), (px + 42, py - 78), (px, py - 42), (px - 42, py - 78)], fill=color_pelo)
-    # Ojos anime expresivos con brillo
     color_ojo = (255, 200, 35) if not es_zed else (0, 215, 255)
     draw.polygon([(px - 48, py - 42), (px - 14, py - 34), (px - 42, py - 22)], fill=color_ojo)
     draw.polygon([(px + 48, py - 42), (px + 14, py - 34), (px + 42, py - 22)], fill=color_ojo)
-    # Katana / hojas de energía
     draw.line([(px - 180, py + 150), (px + 220, py - 150)], fill=(245, 252, 255), width=8)
     draw.line([(px - 180, py + 150), (px + 220, py - 150)], fill=color_ojo, width=3)
 
-    # Partículas de lluvia y chispas de neón
     for _ in range(65):
         rx, ry = rng.randint(0, w), rng.randint(75, h - 195)
         draw.line([(rx, ry), (rx - 8, ry + 22)], fill=(140, 235, 255), width=2)
 
     return _aplicar_postproceso_estudio(img)
+
 def _generar_keyframe_estudio(prompt_escena, w=720, h=1280, semilla=42):
     prompt_pro = (
         f"{prompt_escena}, authentic 2D Japanese anime keyframe screenshot, "
@@ -123,7 +112,6 @@ def _generar_keyframe_estudio(prompt_escena, w=720, h=1280, semilla=42):
         registrar_error_silencioso("pollinations_anime", e)
 
     return _dibujar_respaldo_keyframe_anime(prompt_escena, w, h, semilla)
-
 def _sintetizar_sfx_anime(ruta_wav, duracion=4.0):
     sr = 22050
     t = np.linspace(0, duracion, int(sr * duracion), endpoint=False)
@@ -271,9 +259,7 @@ def procesar_anime_studio_50x(texto):
         ]
         tipo, salida = renderizar_escena_anime(tema, escenas, formato=formato)
         if tipo == "mp4" and salida:
-            if shutil.which("termux-open"):
-                subprocess.Popen(["termux-open", salida], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-            return f"¡Producción de anime 24 FPS con doblaje y banda sonora terminada! Guardada en {salida}"
+            return f"IMG_MANGA::{salida}::¡Producción de anime 24 FPS con doblaje y banda sonora terminada!"
         if tipo == "png" and salida:
             return f"IMG_MANGA::{salida}::¡Escenas anime HD y pistas de doblaje creadas en Descargas/Liria_AI/Anime_Studio_Liria!"
         return "No pude generar la escena anime en este momento."
@@ -282,4 +268,3 @@ def procesar_anime_studio_50x(texto):
         return "Estudio Anime 50x activo: arte cel-shading 2D, postprocesado bloom/aberración cromática, animación 24 FPS con zoom y camera shake, doblaje multi-voz y banda sonora."
 
     return None
-

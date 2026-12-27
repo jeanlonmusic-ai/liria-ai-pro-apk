@@ -31,6 +31,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y git zip unzip openjdk-17-jdk autoconf libtool libltdl-dev pkg-config zlib1g-dev libncurses-dev cmake libffi-dev libssl-dev libtinfo6
           sudo update-java-alternatives -s java-1.17.0-openjdk-amd64
+          sudo ln -sf $(which python3) /usr/bin/python3
           sudo ln -sf /usr/lib/x86_64-linux-gnu/libtinfo.so.6 /usr/lib/x86_64-linux-gnu/libtinfo.so.5
           python -m pip install --upgrade pip==24.2 "setuptools<70" wheel
           python -m pip install buildozer "cython==0.29.36" "virtualenv<20.27.0" hatchling flit_core packaging tomli meson-python ninja

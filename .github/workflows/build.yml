@@ -39,9 +39,6 @@ jobs:
           ln -s ~/.buildozer/android/platform/android-sdk/cmdline-tools/latest ~/.buildozer/android/platform/android-sdk/tools
           yes | ~/.buildozer/android/platform/android-sdk/cmdline-tools/latest/bin/sdkmanager --sdk_root=$HOME/.buildozer/android/platform/android-sdk "platform-tools" "platforms;android-34" "build-tools;34.0.0"
 
-      - name: Proteger codigo Python antes de compilar
-        run: python proteger_codigo.py
-
       - name: Generar icono y pantalla de carga de Liria
         run: |
           pip install pillow

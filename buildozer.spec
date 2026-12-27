@@ -8,8 +8,8 @@ source.exclude_dirs = tests, bin, .git, .github, .buildozer, backup_urls_fix, cu
 source.exclude_patterns = fix_*.py, reparar_*.py, adaptar_*.py, solucionar_*.py, proteger_codigo.py, generar_identidad_visual.py, *.md, LICENSE
 version = 1.0.8
 
-# Se agrega openssl y sqlite3 para asegurar HTTPS y peticiones de red sin fallos en Android
-requirements = python3,kivy==2.2.1,numpy==v1.26.4,pillow,requests,urllib3,certifi,openssl,sqlite3,android,pyjnius,plyer,wikipedia,beautifulsoup4,edge-tts,aiohttp
+# Versiones fijadas y auditadas para evitar errores de compilacion en C en Android
+requirements = python3,kivy==2.2.1,numpy==v1.26.4,pillow,requests,urllib3,certifi,openssl,sqlite3,android,pyjnius,plyer,beautifulsoup4,soupsieve,attrs==23.2.0,multidict==6.0.5,yarl==1.9.4,frozenlist==1.4.1,aiosignal==1.3.1,async-timeout==4.0.3,aiohttp==3.9.5,edge-tts
 
 orientation = portrait
 services = liriaservice:servicio_liria.py
@@ -18,19 +18,18 @@ fullscreen = 0
 icon.filename = %(source.dir)s/icon.png
 presplash.filename = %(source.dir)s/presplash.png
 
-# Permisos actualizados (incluye notificaciones y tipo de servicio en primer plano para Android 14 / API 34)
+# Permisos actualizados para Android 14 (API 34)
 android.permissions = INTERNET,ACCESS_NETWORK_STATE,ACCESS_WIFI_STATE,CAMERA,RECORD_AUDIO,VIBRATE,WAKE_LOCK,FOREGROUND_SERVICE,FOREGROUND_SERVICE_DATA_SYNC,POST_NOTIFICATIONS,READ_EXTERNAL_STORAGE,WRITE_EXTERNAL_STORAGE
 
 android.api = 34
 android.minapi = 24
-android.ndk = 25b
+android.ndk = 26b
 android.build_tools = 34.0.0
 android.archs = arm64-v8a, armeabi-v7a
 android.allow_backup = True
 android.accept_sdk_license = True
 
 # --- CONFIGURACIÓN DE PYTHON-FOR-ANDROID (P4A) ---
-# Usa la rama develop que corrige el error de pip (open_rich_spinner)
 p4a.branch = develop
 
 [buildozer]

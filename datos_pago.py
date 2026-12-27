@@ -4,7 +4,7 @@ from rutas_sistema import ruta_datos, registrar_error_silencioso
 try:
     from urls_config import URL_BCV_OFICIAL
 except Exception:
-    URL_BCV_OFICIAL = "https://ve.dolarapi.com/v1/dolares/oficial"
+    URL_BCV_OFICIAL = "https://dolarapi.com"
 
 ARCHIVO_METODOS_EXTRA = ruta_datos("metodos_pago_extra.json")
 ARCHIVO_CACHE_BCV = ruta_datos("tasa_bcv_cache.json")
@@ -13,9 +13,10 @@ PAGO_DATA = {
     "banco": "Venezolano de Crédito",
     "cedula": "31636471",
     "telefono": "04241447501",
-    "precio_mensual": "2",
-    "precio_anual": "4",
-    "precio_usd": "5",
+    "precio_semanal": "5",
+    "precio_mensual": "10",
+    "precio_anual": "60",
+    "precio_usd": "155",
     "wa_num": "584241447501"
 }
 
@@ -73,7 +74,7 @@ def obtener_tasa_bcv_segura():
     ctx_ssl = ssl._create_unverified_context()
     fuentes = [
         URL_BCV_OFICIAL,
-        "https://ve.dolarapi.com/v1/dolares/oficial",
+        "https://dolarapi.com",
         "https://pydolarve.org",
     ]
     vistos = set()
@@ -109,25 +110,31 @@ def obtener_monto_bs():
 
 def obtener_texto_pago_completo():
     tasa = obtener_tasa_bcv_segura()
+    bs_s = f" ({float(PAGO_DATA['precio_semanal'])*tasa:,.2f} Bs.)" if tasa > 0 else ""
     bs_m = f" ({float(PAGO_DATA['precio_mensual'])*tasa:,.2f} Bs.)" if tasa > 0 else ""
     bs_a = f" ({float(PAGO_DATA['precio_anual'])*tasa:,.2f} Bs.)" if tasa > 0 else ""
     bs_v = f" ({float(PAGO_DATA['precio_usd'])*tasa:,.2f} Bs.)" if tasa > 0 else ""
     lineas = [
         "=== PLANES LIRIA AI 1000x PRO ===",
+        f"• Semanal (7 días): ${PAGO_DATA['precio_semanal']} USD{bs_s}",
         f"• Mensual (30 días): ${PAGO_DATA['precio_mensual']} USD{bs_m}",
         f"• Anual (365 días): ${PAGO_DATA['precio_anual']} USD{bs_a}",
-        f"• Vitalicia (De por vida): ${PAGO_DATA['precio_usd']} USD{bs_v}",
+        f"• De por vida (Vitalicia): ${PAGO_DATA['precio_usd']} USD{bs_v}",
         "",
         "=== MÉTODOS DE PAGO DISPONIBLES ===",
         f"• Pago Móvil: {PAGO_DATA['banco']} | V-{PAGO_DATA['cedula']} | {PAGO_DATA['telefono']}"
     ]
     for nombre, detalle in cargar_metodos_extra().items():
         lineas.append(f"• {nombre}: {detalle}")
-    lineas.append("\nToca 'Copiar Pago' para copiar todo o 'Enviar Capture WA' para activar tu licencia.")
+    lineas.append("\nToca 'Copiar Pago' o envía tu comprobante por WhatsApp para activar.")
     return "\n".join(lineas)
 
 def obtener_texto_copiar_pago():
-    base = f"Pago Móvil: {PAGO_DATA['banco']} | CI: {PAGO_DATA['cedula']} | Tel: {PAGO_DATA['telefono']} | Vitalicia: ${PAGO_DATA['precio_usd']} BCV"
+    base = (
+        f"Pago Móvil: {PAGO_DATA['banco']} | CI: {PAGO_DATA['cedula']} | Tel: {PAGO_DATA['telefono']} | "
+        f"Planes: Semanal ${PAGO_DATA['precio_semanal']} / Mensual ${PAGO_DATA['precio_mensual']} / "
+        f"Anual ${PAGO_DATA['precio_anual']} / Vitalicia ${PAGO_DATA['precio_usd']} (Tasa BCV)"
+    )
     extras = cargar_metodos_extra()
     return f"{base} || {' | '.join(f'{k}: {v}' for k, v in extras.items())}" if extras else base
 

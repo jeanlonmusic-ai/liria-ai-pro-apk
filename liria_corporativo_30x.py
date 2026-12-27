@@ -2,24 +2,38 @@ import os, re, json, datetime
 from PIL import Image, ImageDraw, ImageFont
 from datos_pago import obtener_tasa_bcv_segura as _tasa_bcv
 
-DB_CORP = "corporativo_30x_db.json"
-OUT_CORP = "salidas_liria/Corporativo_Pro"
+def _ruta_base_android():
+    try:
+        from android.storage import app_storage_path
+        return app_storage_path()
+    except Exception:
+        return os.path.abspath(".")
+
+BASE_DIR = _ruta_base_android()
+DB_CORP = os.path.join(BASE_DIR, "corporativo_30x_db.json")
+OUT_CORP = os.path.join(BASE_DIR, "salidas_liria", "Corporativo_Pro")
 os.makedirs(OUT_CORP, exist_ok=True)
 
 def _cargar_c():
     if os.path.exists(DB_CORP):
-        try: return json.load(open(DB_CORP, encoding="utf-8"))
-        except Exception: pass
+        try:
+            with open(DB_CORP, encoding="utf-8") as f:
+                return json.load(f)
+        except Exception:
+            pass
     return {"empleados": {}, "proveedores": {}, "metas": []}
 
 def _guardar_c(db):
-    json.dump(db, open(DB_CORP, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
+    with open(DB_CORP, "w", encoding="utf-8") as f:
+        json.dump(db, f, ensure_ascii=False, indent=2)
 
 def _fuente(tam):
     for r in ["/system/fonts/Roboto-Bold.ttf", "/system/fonts/Roboto-Regular.ttf"]:
         if os.path.exists(r):
-            try: return ImageFont.truetype(r, tam)
-            except Exception: pass
+            try:
+                return ImageFont.truetype(r, tam)
+            except Exception:
+                pass
     return ImageFont.load_default()
 
 def _img_tarjeta(nombre, cargo, tel, empresa):
@@ -69,16 +83,19 @@ def procesar_corporativo_30x(texto):
         _guardar_c(db)
         return f"Empleado '{nom}' añadido a nómina con sueldo semanal/quincenal de ${sdo:,.2f} USD."
     if low in ["ver nomina", "ver nómina", "empleados", "lista empleados"]:
-        if not db["empleados"]: return "Nómina vacía."
+        if not db["empleados"]:
+            return "Nómina vacía."
         tot = sum(v["sueldo"] for v in db["empleados"].values())
         return f"NÓMINA ACTUAL (Total: ${tot:,.2f} USD):\n" + "\n".join(f"• {k}: ${v['sueldo']:,.2f}" for k, v in db["empleados"].items())
     if low in ["pagar nomina", "pagar nómina", "liquida nomina"]:
-        if not db["empleados"]: return "No hay empleados registrados."
+        if not db["empleados"]:
+            return "No hay empleados registrados."
         tot = sum(v["sueldo"] for v in db["empleados"].values())
         try:
             from liria_negocios import procesar_negocios
             procesar_negocios(f"registra gasto {tot}$ Pago de Nómina ({len(db['empleados'])} emp.)")
-        except Exception: pass
+        except Exception:
+            pass
         return f"Nómina pagada (${tot:,.2f} USD descontados de caja)."
     m_mar = re.match(r"^calcula\s+margen\s+costo\s+\$?\s*(\d+(?:[.,]\d+)?)\s*\$?\s+venta\s+\$?\s*(\d+(?:[.,]\d+)?)\s*\$?$", low)
     if m_mar:
@@ -95,3 +112,5 @@ def procesar_corporativo_30x(texto):
         ruta = _img_cotizacion(m_cot.group(1).strip(), m_cot.group(3).strip(), float(m_cot.group(2).replace(",", ".")))
         return f"IMG_BIZ::{ruta}::Cotización formal generada para {m_cot.group(1).title()}."
     return None
+
+procesar_corporativo_pro = procesar_corporativo_30x

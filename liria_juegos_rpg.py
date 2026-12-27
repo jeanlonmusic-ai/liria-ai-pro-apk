@@ -189,3 +189,113 @@ _JEFES_ARENA = [
     ("Titán de Cristal", 290, 180, 300),
 ]
 
+def _pie_avisos(avisos):
+    return ("\n" + "\n".join(avisos)) if avisos else ""
+
+def procesar_juegos_rpg(texto):
+    limpio = str(texto or "").strip()
+    if not limpio:
+        return None
+    low = _normalizar_txt(limpio)
+    est = _cargar_estado()
+
+    if any(p in low for p in ("ayuda juegos", "comandos rpg", "menu juegos", "que juegos tienes")):
+        m_estado = "Completada" if est.get("mision_completada") else est.get("mision_desc", "")
+        return (
+            "CENTRO DE JUEGOS LIRIA RPG:\n"
+            f"• Misión de Hoy: {m_estado}\n"
+            "• 'inicia aventura' -> Historia interactiva por capítulos\n"
+            "• 'pelear jefe' -> Combate contra jefes usando tu equipo\n"
+            "• 'tienda rpg' -> Compra Espada, Escudo o Amuleto\n"
+            "• 'duelo dados' o 'jugar piedra' / 'papel' / 'tijera'\n"
+            "• 'girar ruleta' | 'cofre diario' | 'trivia' | 'reto mental'\n"
+            "• 'mi perfil rpg' -> Consulta tu nivel, poder, equipo y logros"
+        )
+
+    resp_esperada = _normalizar_txt(est.get("trivia_resp", ""))
+    if resp_esperada:
+        if "pista" in low:
+            return f"PISTA TRIVIA: Empieza por '{resp_esperada[0].upper()}' y tiene {len(resp_esperada)} caracteres."
+        if resp_esperada in low:
+            est["trivia_resp"] = ""
+            est["oro"] += 45
+            est["xp"] += 90
+            avisos = _guardar_estado(est, evento="trivia")
+            rango = _rango_por_nivel(est["nivel"])
+            return f"¡CORRECTO! Ganaste +45 Oro y +90 XP.\nTotal: {est['oro']} Oro | Nivel {est['nivel']} ({rango}).{_pie_avisos(avisos)}"
+
+    if any(p in low for p in ("inicia aventura", "jugar rol", "aventura rpg", "nuevo juego")):
+        est["paso"] = 0
+        est["oro"] = max(20, est.get("oro", 20))
+        _guardar_estado(est)
+        return (
+            f"AVENTURA RPG INICIADA (Nivel {est['nivel']} | Oro: {est['oro']} | XP: {est['xp']})\n"
+            f"{ESCENAS[0]['texto']}\n"
+            "Escribe una de las palabras clave en comillas para avanzar."
+        )
+
+    paso = int(est.get("paso", 0))
+    if 0 <= paso < len(ESCENAS):
+        for clave, (desenlace, d_oro, d_xp) in ESCENAS[paso]["opciones"].items():
+            if clave in low:
+                est["paso"] = paso + 1
+                est["oro"] += d_oro
+                est["xp"] += d_xp
+                avisos = _guardar_estado(est)
+                if est["paso"] < len(ESCENAS):
+                    sig = f"{ESCENAS[est['paso']]['texto']}\n(Elige tu siguiente acción)"
+                else:
+                    rango = _rango_por_nivel(est["nivel"])
+                    sig = (
+                        f"¡MISIÓN COMPLETADA! Nivel {est['nivel']} ({rango}) | Oro: {est['oro']} | XP: {est['xp']}.\n"
+                        "Escribe 'inicia aventura', 'tienda rpg' o 'pelear jefe' para seguir."
+                    )
+                return f"{desenlace}\n\n{sig}{_pie_avisos(avisos)}"
+
+    if any(p in low for p in ("pelear jefe", "batalla boss", "arena rpg", "retar jefe")):
+        jefe_nom, poder_req, rew_oro, rew_xp = random.choice(_JEFES_ARENA)
+        poder_jugador = calcular_poder_heroe(est) + random.randint(0, 65)
+        if poder_jugador >= poder_req:
+            est["oro"] += rew_oro
+            est["xp"] += rew_xp
+            est["jefes_vencidos"] = est.get("jefes_vencidos", 0) + 1
+            avisos = _guardar_estado(est, evento="jefe")
+            return (
+                f"¡VICTORIA EN LA ARENA! Derrotaste a {jefe_nom} (Tu poder: {poder_jugador} vs {poder_req}).\n"
+                f"Botín: +{rew_oro} Oro y +{rew_xp} XP | Total: {est['oro']} Oro.{_pie_avisos(avisos)}"
+            )
+        return (
+            f"Combate cerrado contra {jefe_nom} (Tu poder: {poder_jugador} vs {poder_req}).\n"
+            "Sube de nivel o compra equipo en 'tienda rpg' para vencerlo."
+        )
+
+    for jugada in ("piedra", "papel", "tijera"):
+        if f"jugar {jugada}" in low or low == jugada:
+            cpu = random.choice(("piedra", "papel", "tijera"))
+            gana = (jugada == "piedra" and cpu == "tijera") or (jugada == "papel" and cpu == "piedra") or (jugada == "tijera" and cpu == "papel")
+            if jugada == cpu:
+                return f"PPT CUÁNTICO: Elegiste {jugada.upper()} y Liria eligió {cpu.upper()}. ¡Empate!"
+            if gana:
+                est["oro"] += 20
+                est["xp"] += 35
+                avisos = _guardar_estado(est)
+                return f"PPT CUÁNTICO: {jugada.upper()} vence a {cpu.upper()}. ¡Ganaste +20 Oro y +35 XP! (Total: {est['oro']} Oro).{_pie_avisos(avisos)}"
+            return f"PPT CUÁNTICO: {cpu.upper()} vence a {jugada.upper()}. ¡Inténtalo de nuevo!"
+
+    if "duelo dados" in low or ("apostar" in low and "dados" in low):
+        m_ap = re.search(r"(\d+)", low)
+        apuesta = max(10, min(200, int(m_ap.group(1)))) if m_ap else 25
+        if est["oro"] < apuesta:
+            return f"Necesitas al menos {apuesta} Oro para este duelo (tienes {est['oro']})."
+        tuyo = random.randint(1, 6) + random.randint(1, 6)
+        liria_d = random.randint(1, 6) + random.randint(1, 6)
+        if tuyo > liria_d:
+            est["oro"] += apuesta
+            est["xp"] += 35
+            avisos = _guardar_estado(est, evento="dados")
+            return f"DUELO DE DADOS: Sacaste {tuyo} vs Liria {liria_d}. ¡GANASTE +{apuesta} Oro! (Total: {est['oro']}).{_pie_avisos(avisos)}"
+        if tuyo < liria_d:
+            est["oro"] -= apuesta
+            _guardar_estado(est)
+            return f"DUELO DE DADOS: Sacaste {tuyo} vs Liria {liria_d}. Liria gana esta ronda (-{apuesta} Oro | Total: {est['oro']})."
+        return f"DUELO DE DADOS: Empate técnico ({tuyo} a {liria_d}). Conservas tus {est['oro']} Oro."

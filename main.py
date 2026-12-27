@@ -44,12 +44,12 @@ class BurbujaChat(BoxLayout):
         super().__init__(orientation="vertical", size_hint_y=None, padding=[dp(14), dp(10)], spacing=dp(8), **kwargs)
         self.bind(minimum_height=self.setter("height"))
         _aplicar_tarjeta(self, bg=bg, borde=(*borde[:3], 0.45), radio=16, grosor=1.15)
-
 class LiriaApp(App):
     def build(self):
         _forzar_vertical_android()
         self.title = "Liria AI 1000x PRO"
         self.voz_activa = True
+        self.charla_continua = False
         self.historial = ""
         self._procesando_msg = False
         self._burbuja_pensando = None
@@ -78,9 +78,22 @@ class LiriaApp(App):
         return sc
 
     def on_start(self):
-        Clock.schedule_once(self._inicializar_servicios_seguros, 0.5)
+        Clock.schedule_once(self._inicializar_servicios_seguros, 0.4)
 
     def _inicializar_servicios_seguros(self, dt):
+        if platform == "android":
+            try:
+                from android.permissions import request_permissions, Permission
+                request_permissions([
+                    Permission.CAMERA,
+                    Permission.RECORD_AUDIO,
+                    Permission.READ_EXTERNAL_STORAGE,
+                    Permission.WRITE_EXTERNAL_STORAGE,
+                    "android.permission.READ_MEDIA_IMAGES",
+                    "android.permission.POST_NOTIFICATIONS",
+                ])
+            except Exception:
+                pass
         try:
             from permisos_android import solicitar_permisos_liria
             solicitar_permisos_liria()
@@ -107,26 +120,72 @@ class LiriaApp(App):
     def on_resume(self):
         _forzar_vertical_android()
         return True
-
     def alternar_voz(self, btn):
         self.voz_activa = not self.voz_activa
-        btn.text = "🔊 Voz: ON" if self.voz_activa else "🔇 Voz: OFF"
+        btn.text = "Voz: ON" if self.voz_activa else "Voz: OFF"
         btn.bg_color = (0.06, 0.68, 0.48, 1) if self.voz_activa else (0.24, 0.28, 0.38, 1)
         try:
             from android_nativo import hablar_android, detener_voz_android
             if self.voz_activa:
                 hablar_android("Voz activada.")
             else:
+                self.charla_continua = False
+                if hasattr(self, "b_hablar_live"):
+                    self.b_hablar_live.text = "Hablar"
+                    self.b_hablar_live.bg_color = (0.14, 0.46, 0.82, 1)
                 detener_voz_android()
         except Exception:
             pass
+
+    def alternar_charla_directa(self, btn):
+        self.charla_continua = not self.charla_continua
+        if self.charla_continua:
+            self.voz_activa = True
+            if hasattr(self, "b_voz_sw"):
+                self.b_voz_sw.text = "Voz: ON"
+                self.b_voz_sw.bg_color = (0.06, 0.68, 0.48, 1)
+            btn.text = "En Vivo"
+            btn.bg_color = (0.85, 0.22, 0.35, 1)
+            self.agregar_chat("Liria AI", "Modo conversación directa activado. Háblame ahora...")
+            self._activar_escucha_directa()
+        else:
+            btn.text = "Hablar"
+            btn.bg_color = (0.14, 0.46, 0.82, 1)
+            self.agregar_chat("Liria AI", "Modo conversación directa pausado.")
+
+    def _activar_escucha_directa(self, dt=0):
+        if platform == "android":
+            try:
+                from android.permissions import request_permissions, Permission
+                request_permissions([Permission.RECORD_AUDIO])
+            except Exception:
+                pass
+        try:
+            from android_nativo import escuchar_voz_android
+            escuchar_voz_android(self._recibir_voz_directa)
+        except Exception as e:
+            self.agregar_chat("Liria AI", f"Aviso micrófono: {e}")
+
+    def _recibir_voz_directa(self, texto_reconocido):
+        txt = (texto_reconocido or "").strip()
+        if not txt:
+            return
+        if txt.lower() in ("detente", "para", "silencio", "cerrar voz", "apagar voz"):
+            self.charla_continua = False
+            if hasattr(self, "b_hablar_live"):
+                self.b_hablar_live.text = "Hablar"
+                self.b_hablar_live.bg_color = (0.14, 0.46, 0.82, 1)
+            self.agregar_chat("Liria AI", "Conversación por voz detenida.")
+            return
+        self.accion_rapida(txt)
+
     def iniciar_espacio_principal(self, perfil):
         try:
             self.perfil_activo = perfil
             self.raiz.clear_widgets()
 
             from ui_botones import BotonPro
-            from android_nativo import escuchar_voz_android, compartir_archivo_android
+            from android_nativo import compartir_archivo_android
             from visor_manga_anime import abrir_visor_interno, abrir_galeria_liria
 
             self._BotonPro = BotonPro
@@ -168,11 +227,9 @@ class LiriaApp(App):
                 activar_pantalla_antiespia()
             except Exception:
                 pass
-
             cont = BoxLayout(orientation="vertical", padding=[dp(10), dp(8), dp(10), dp(8)], spacing=dp(8))
 
-            # Cabecera Ejecutiva limpia y espaciada
-            header = BoxLayout(orientation="horizontal", size_hint_y=None, height=dp(52), padding=[dp(12), dp(6)], spacing=dp(8))
+            header = BoxLayout(orientation="horizontal", size_hint_y=None, height=dp(52), padding=[dp(10), dp(6)], spacing=dp(6))
             _aplicar_tarjeta(header, bg=(0.06, 0.09, 0.16, 0.98), borde=(0.0, 0.85, 0.95, 0.35), radio=14)
 
             es_creador = bool(perfil.get("creador"))
@@ -180,54 +237,55 @@ class LiriaApp(App):
             self.lbl_estado = Label(
                 text=f"[b][color=#00f0ff]● LIRIA AI PRO[/color][/b]\n[size=11sp][color=#94a3b8]{perfil.get('nombre', 'Socio')} • {badge_rol}[/color][/size]",
                 markup=True,
-                font_size="14sp",
+                font_size="13sp",
                 halign="left",
                 valign="middle",
             )
             self.lbl_estado.bind(width=lambda inst, w: setattr(inst, "text_size", (w, None)))
             header.add_widget(self.lbl_estado)
 
-            b_voz_sw = BotonPro(text="🔊 Voz: ON", bg_color=(0.06, 0.68, 0.48, 1), size_hint_x=0.34, font_size="12sp")
-            b_voz_sw.bind(on_press=self.alternar_voz)
-            header.add_widget(b_voz_sw)
+            self.b_hablar_live = BotonPro(text="Hablar", bg_color=(0.14, 0.46, 0.82, 1), size_hint_x=0.25, font_size="12sp")
+            self.b_hablar_live.bind(on_press=self.alternar_charla_directa)
+            header.add_widget(self.b_hablar_live)
+
+            self.b_voz_sw = BotonPro(text="Voz: ON", bg_color=(0.06, 0.68, 0.48, 1), size_hint_x=0.25, font_size="12sp")
+            self.b_voz_sw.bind(on_press=self.alternar_voz)
+            header.add_widget(self.b_voz_sw)
 
             if es_creador:
-                b_vip = BotonPro(text="★ VIP", bg_color=(0.55, 0.18, 0.85, 1), size_hint_x=0.22, font_size="12sp")
+                b_vip = BotonPro(text="VIP", bg_color=(0.55, 0.18, 0.85, 1), size_hint_x=0.18, font_size="12sp")
                 b_vip.bind(on_press=lambda *a: abrir_panel_creador_supremo(self))
                 header.add_widget(b_vip)
             else:
-                b_pro = BotonPro(text="★ PRO", bg_color=(0.85, 0.55, 0.10, 1), size_hint_x=0.22, font_size="12sp")
+                b_pro = BotonPro(text="PRO", bg_color=(0.85, 0.55, 0.10, 1), size_hint_x=0.18, font_size="12sp")
                 b_pro.bind(on_press=lambda *a: self.abrir_modal_licencia())
                 header.add_widget(b_pro)
 
             cont.add_widget(header)
 
-            # Píldora de telemetría en vivo
             pildora_vivo = BoxLayout(orientation="horizontal", size_hint_y=None, height=dp(28), padding=[dp(10), dp(2)])
             _aplicar_tarjeta(pildora_vivo, bg=(0.05, 0.08, 0.14, 0.9), borde=(0.18, 0.26, 0.40, 0.5), radio=10)
             self.lbl_barra_vivo = Label(text=obtener_barra_resumen_vivo(), markup=True, font_size="11sp")
             pildora_vivo.add_widget(self.lbl_barra_vivo)
             cont.add_widget(pildora_vivo)
 
-            # Área de conversación principal
             self.scroll = ScrollView(size_hint=(1, 1), bar_width=dp(3), bar_color=(0.0, 0.85, 0.95, 0.4))
             self.chat_box = BoxLayout(orientation="vertical", size_hint_y=None, spacing=dp(10), padding=[dp(2), dp(4)])
             self.chat_box.bind(minimum_height=self.chat_box.setter("height"))
             self.scroll.add_widget(self.chat_box)
             cont.add_widget(self.scroll)
 
-            # Dock de módulos ergonómicos
             dock_modulos = BoxLayout(orientation="horizontal", size_hint_y=None, height=dp(40), spacing=dp(6))
-            b_neg = BotonPro(text="💼 Caja", bg_color=(0.06, 0.62, 0.45, 1), font_size="12sp")
+            b_neg = BotonPro(text="Caja", bg_color=(0.06, 0.62, 0.45, 1), font_size="12sp")
             b_neg.bind(on_press=lambda *a: abrir_centro_tactil_negocio(self.accion_rapida, self.refrescar_barra))
 
-            b_gal = BotonPro(text="🎨 Galería", bg_color=(0.12, 0.48, 0.82, 1), font_size="12sp")
+            b_gal = BotonPro(text="Galería", bg_color=(0.12, 0.48, 0.82, 1), font_size="12sp")
             b_gal.bind(on_press=lambda *a: abrir_galeria_liria(self._compartir_archivo))
 
-            b_pod = BotonPro(text="⚡ Poderes", bg_color=(0.36, 0.22, 0.72, 1), font_size="12sp")
+            b_pod = BotonPro(text="Poderes", bg_color=(0.36, 0.22, 0.72, 1), font_size="12sp")
             b_pod.bind(on_press=lambda *a: self.abrir_menu_poderes())
 
-            b_lic = BotonPro(text="🔑 Licencia", bg_color=(0.75, 0.48, 0.10, 1), font_size="12sp")
+            b_lic = BotonPro(text="Licencia", bg_color=(0.75, 0.48, 0.10, 1), font_size="12sp")
             b_lic.bind(on_press=lambda *a: self.abrir_modal_licencia())
 
             dock_modulos.add_widget(b_neg)
@@ -236,7 +294,6 @@ class LiriaApp(App):
             dock_modulos.add_widget(b_lic)
             cont.add_widget(dock_modulos)
 
-            # Barra de entrada moderna
             fila_in = BoxLayout(orientation="horizontal", size_hint_y=None, height=dp(48), spacing=dp(6))
             self.entrada = TextInput(
                 hint_text="Escribe o habla con Liria...",
@@ -251,16 +308,15 @@ class LiriaApp(App):
                 cursor_color=(0, 0.94, 1, 1),
             )
             self.entrada.bind(on_text_validate=self.enviar_mensaje)
-            b_voz = BotonPro(text="🎙 Mic", bg_color=(0.15, 0.45, 0.78, 1), size_hint_x=0.22, font_size="12sp")
-            b_voz.bind(on_press=lambda *a: escuchar_voz_android(self.accion_rapida))
-            b_env = BotonPro(text="Enviar ➤", bg_color=(0.06, 0.72, 0.50, 1), size_hint_x=0.26, font_size="12sp")
+            b_voz = BotonPro(text="Mic", bg_color=(0.15, 0.45, 0.78, 1), size_hint_x=0.22, font_size="12sp")
+            b_voz.bind(on_press=lambda *a: self._activar_escucha_directa())
+            b_env = BotonPro(text="Enviar", bg_color=(0.06, 0.72, 0.50, 1), size_hint_x=0.26, font_size="12sp")
             b_env.bind(on_press=self.enviar_mensaje)
             fila_in.add_widget(self.entrada)
             fila_in.add_widget(b_voz)
             fila_in.add_widget(b_env)
             cont.add_widget(fila_in)
 
-            # Barra de accesos rápidos inferior
             cont.add_widget(crear_barra_navegacion_inferior(self))
             self.raiz.add_widget(cont)
 
@@ -280,6 +336,7 @@ class LiriaApp(App):
         except Exception:
             self.raiz.clear_widgets()
             self.raiz.add_widget(self._crear_pantalla_error("Error en espacio principal", traceback.format_exc()))
+
     def refrescar_barra(self):
         if hasattr(self, "lbl_barra_vivo") and hasattr(self, "_obtener_barra_resumen_vivo"):
             self.lbl_barra_vivo.text = self._obtener_barra_resumen_vivo()
@@ -374,7 +431,7 @@ class LiriaApp(App):
             burbuja.add_widget(marco_img)
 
             fila_acciones = BoxLayout(orientation="horizontal", size_hint_y=None, height=dp(42), spacing=dp(8))
-            b_ver = self._BotonPro(text="▶ Ver en Estudio", bg_color=(0.36, 0.22, 0.75, 1), font_size="12sp")
+            b_ver = self._BotonPro(text="Abrir Estudio", bg_color=(0.36, 0.22, 0.75, 1), font_size="12sp")
             b_ver.bind(on_press=lambda *a, r=ruta_img: self._abrir_visor(r, self._compartir_archivo))
             b_sh = self._BotonPro(text="Compartir", bg_color=(0.06, 0.65, 0.45, 1), font_size="12sp")
             b_sh.bind(on_press=lambda *a, r=ruta_img: self._compartir_archivo(r))
@@ -412,7 +469,7 @@ class LiriaApp(App):
                     from respaldo_usuario import crear_respaldo_liria
                     _, msg_resp = crear_respaldo_liria()
                 except Exception as e:
-                    msg_resp = f"⚠️ Error al crear respaldo: {e}"
+                    msg_resp = f"Error al crear respaldo: {e}"
                 Clock.schedule_once(lambda dt: self._mostrar_respuesta(msg_resp), 0)
             threading.Thread(target=_hacer_respaldo, daemon=True).start()
             return
@@ -435,7 +492,7 @@ class LiriaApp(App):
                 from asistente_ia import responder_comando
                 resp = responder_comando(txt, self.historial, self.perfil_activo)
             except Exception as e:
-                resp = f"⚠️ Error en núcleo IA: {e}"
+                resp = f"Error en núcleo IA: {e}"
             self.historial = (self.historial + f"\nU:{txt}\nL:{resp}")[-1200:]
             Clock.schedule_once(lambda dt: self._mostrar_respuesta(resp), 0)
 
@@ -458,6 +515,12 @@ class LiriaApp(App):
             partes = resp.split("::", 2)
             if len(partes) == 3 and os.path.exists(partes[1]):
                 Clock.schedule_once(lambda dt, r=partes[1]: self._abrir_visor(r, self._compartir_archivo), 0.35)
+                return
+
+        if self.charla_continua:
+            palabras = len(str(resp).split())
+            espera = min(11.0, max(2.8, palabras * 0.36))
+            Clock.schedule_once(self._activar_escucha_directa, espera)
 
     def abrir_menu_poderes(self):
         from catalogo_poderes import PODERES_CATEGORIAS

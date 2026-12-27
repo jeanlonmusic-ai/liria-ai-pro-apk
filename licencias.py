@@ -1,14 +1,16 @@
 from perfiles_trabajo import verificar_pase_trabajador_vigente, activar_o_revocar_pase_trabajador
 from pases_promo import verificar_pase_promo_vigente, validar_y_activar_pase
+from rutas_sistema import ruta_datos
 import hashlib, json, os, sys, time, re
+
 try:
     from kivy.utils import platform
 except ImportError:
     platform = "linux"
 
-ARCHIVO_LICENCIA = "licencia_activa.json"
-ARCHIVO_PRUEBA = "prueba_gratis.json"
-ARCHIVO_SEGURIDAD = "sec_state.json"
+ARCHIVO_LICENCIA = ruta_datos("licencia_activa.json")
+ARCHIVO_PRUEBA = ruta_datos("prueba_gratis.json")
+ARCHIVO_SEGURIDAD = ruta_datos("sec_state.json")
 LIMITE_GRATIS = 5
 _BYTES_SEC = [16, 31, 27, 20, 5, 22, 21, 15, 20, 30, 8, 3, 5, 22, 19, 8, 19, 27, 5, 104, 106, 104, 108, 5, 10, 8, 21, 5, 17, 31, 3]
 
@@ -60,21 +62,28 @@ def obtener_id_dispositivo():
         except Exception:
             pass
     return "DEV-TEST-01"
+
 def _firmar_dato(tag, valor):
     return hashlib.sha256(f"{tag}:{valor}:{_obtener_secreto()}".encode()).hexdigest()[:16]
 
 def generar_clave_para_cliente(id_dispositivo, plan="VIP", expira_ts=0):
     id_limpio = id_dispositivo.strip().upper()
     plan = plan.strip().upper()
-    if plan == "VIP":
+    if plan in ("VIP", "VITALICIA", "DE POR VIDA"):
         firma = hashlib.sha256(f"{id_limpio}:VIP:{_obtener_secreto()}".encode()).hexdigest()
         return f"LIRIA-VIP-{firma[:4].upper()}-{firma[4:8].upper()}"
-    dias = 30 if plan == "MENSUAL" else 365
+
+    if plan in ("SEMANAL", "SEMANA", "S07", "7"):
+        dias, pref = 7, "S07"
+    elif plan in ("MENSUAL", "MES", "M30", "30"):
+        dias, pref = 30, "M30"
+    else:
+        dias, pref = 365, "A12"
+
     if not expira_ts:
         expira_ts = int(time.time()) + (dias * 86400)
     cod_exp = hex(int(expira_ts))[2:].upper()
     firma = hashlib.sha256(f"{id_limpio}:{cod_exp}:{_obtener_secreto()}".encode()).hexdigest()
-    pref = "M30" if dias == 30 else "A12"
     return f"LIRIA-{pref}-{cod_exp}-{firma[:6].upper()}"
 
 def _validar_formato_clave(id_actual, clave_raw):
@@ -82,9 +91,9 @@ def _validar_formato_clave(id_actual, clave_raw):
     if m_vip:
         clave = m_vip.group(0)
         if clave == generar_clave_para_cliente(id_actual, "VIP"):
-            return True, clave, "VIP", 0, "Vitalicia (De por vida)"
+            return True, clave, "VIP", 0, "Vitalicia (De por vida - $155)"
 
-    m_tmp = re.search(r"LIRIA-(M30|A12)-([A-F0-9]+)-([A-F0-9]{6})", clave_raw.upper())
+    m_tmp = re.search(r"LIRIA-(S07|M30|A12)-([A-F0-9]+)-([A-F0-9]{6})", clave_raw.upper())
     if m_tmp:
         pref, cod_exp, sig = m_tmp.group(1), m_tmp.group(2), m_tmp.group(3)
         try:
@@ -97,7 +106,8 @@ def _validar_formato_clave(id_actual, clave_raw):
             if ahora > exp_ts:
                 return False, "", "", exp_ts, "Esta clave ya venció. Solicita una renovación."
             dias_rest = max(1, (exp_ts - ahora) // 86400)
-            plan_txt = f"Plan {'Mensual' if pref == 'M30' else 'Anual'} ({dias_rest} días restantes)"
+            nombres_plan = {"S07": "Semanal", "M30": "Mensual", "A12": "Anual"}
+            plan_txt = f"Plan {nombres_plan.get(pref, 'PRO')} ({dias_rest} días restantes)"
             return True, m_tmp.group(0), pref, exp_ts, plan_txt
 
     firma_old = hashlib.sha256(f"{id_actual}:{_obtener_secreto()}".encode()).hexdigest()
@@ -111,7 +121,8 @@ def _estado_seguridad():
     st = {"intentos": 0, "bloqueo": 0, "max_ts": ahora}
     if os.path.exists(ARCHIVO_SEGURIDAD):
         try:
-            d = json.load(open(ARCHIVO_SEGURIDAD, "r", encoding="utf-8"))
+            with open(ARCHIVO_SEGURIDAD, "r", encoding="utf-8") as f:
+                d = json.load(f)
             raw = f"{d.get('intentos',0)}:{d.get('bloqueo',0)}:{d.get('max_ts',0)}"
             if d.get("sig") == _firmar_dato("SEC", raw):
                 st = d
@@ -128,7 +139,8 @@ def _guardar_seguridad(intentos, bloqueo, max_ts):
     raw = f"{intentos}:{bloqueo}:{max_ts}"
     data = {"intentos": intentos, "bloqueo": bloqueo, "max_ts": max_ts, "sig": _firmar_dato("SEC", raw)}
     try:
-        json.dump(data, open(ARCHIVO_SEGURIDAD, "w", encoding="utf-8"))
+        with open(ARCHIVO_SEGURIDAD, "w", encoding="utf-8") as f:
+            json.dump(data, f)
     except Exception:
         pass
 
@@ -146,7 +158,8 @@ def _guardar_licencia_en_todos_lados(id_actual, clave):
     datos = {"id": id_actual, "clave": clave}
     for ruta in [ARCHIVO_LICENCIA, _ruta_oculta_sd()]:
         try:
-            json.dump(datos, open(ruta, "w", encoding="utf-8"))
+            with open(ruta, "w", encoding="utf-8") as f:
+                json.dump(datos, f)
         except Exception:
             pass
     prefs = _obtener_prefs()
@@ -169,7 +182,8 @@ def verificar_licencia():
     for ruta in [ARCHIVO_LICENCIA, _ruta_oculta_sd()]:
         if os.path.exists(ruta):
             try:
-                candidatas.append(json.load(open(ruta, "r", encoding="utf-8")).get("clave", ""))
+                with open(ruta, "r", encoding="utf-8") as f:
+                    candidatas.append(json.load(f).get("clave", ""))
             except Exception:
                 pass
     prefs = _obtener_prefs()
@@ -191,11 +205,13 @@ def verificar_licencia():
     if ok_t:
         return True, id_actual
     return False, id_actual
+
 def detalle_licencia_actual():
     id_actual = obtener_id_dispositivo()
     if os.path.exists(ARCHIVO_LICENCIA):
         try:
-            c = json.load(open(ARCHIVO_LICENCIA, encoding="utf-8")).get("clave", "")
+            with open(ARCHIVO_LICENCIA, "r", encoding="utf-8") as f:
+                c = json.load(f).get("clave", "")
             ok, _, _, _, desc = _validar_formato_clave(id_actual, c)
             if ok:
                 return desc
@@ -213,7 +229,8 @@ def _leer_usos_reales(id_actual):
     usos_arch = 0
     if os.path.exists(ARCHIVO_PRUEBA):
         try:
-            data = json.load(open(ARCHIVO_PRUEBA, "r", encoding="utf-8"))
+            with open(ARCHIVO_PRUEBA, "r", encoding="utf-8") as f:
+                data = json.load(f)
             u, sig = data.get("usos", -1), data.get("sig", "")
             usos_arch = u if (isinstance(u, int) and 0 <= u <= LIMITE_GRATIS and sig == _firmar_dato("USOS", f"{id_actual}:{u}")) else LIMITE_GRATIS
         except Exception:
@@ -234,7 +251,8 @@ def registrar_uso_gratis():
     usos = min(LIMITE_GRATIS, _leer_usos_reales(id_actual) + 1)
     sig = _firmar_dato("USOS", f"{id_actual}:{usos}")
     try:
-        json.dump({"usos": usos, "sig": sig}, open(ARCHIVO_PRUEBA, "w", encoding="utf-8"))
+        with open(ARCHIVO_PRUEBA, "w", encoding="utf-8") as f:
+            json.dump({"usos": usos, "sig": sig}, f)
     except Exception:
         pass
     prefs = _obtener_prefs()
@@ -281,3 +299,4 @@ def activar_con_clave(clave_usuario):
     if bloqueo > 0:
         return False, "Sistema bloqueado 10 minutos por múltiples claves inválidas."
     return False, f"{desc} ({intentos}/5 intentos)."
+

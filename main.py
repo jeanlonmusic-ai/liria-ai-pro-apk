@@ -11,7 +11,6 @@ from kivy.uix.label import Label
 from kivy.uix.textinput import TextInput
 from kivy.uix.scrollview import ScrollView
 from kivy.uix.popup import Popup
-from kivy.uix.image import Image
 from kivy.uix.widget import Widget
 from kivy.core.window import Window
 from kivy.core.clipboard import Clipboard
@@ -66,20 +65,10 @@ class LiriaApp(App):
         self._procesando_msg = False
         self._burbuja_pensando = None
         self._ev_pulso = None
-        self.vista_actual = "chat"
-        self.btns_nav = {}
         self.perfil_activo = {"nombre": "Socio", "negocio": "Liria AI", "rol": "Comercio", "creador": False}
         self.raiz = BoxLayout(orientation="vertical")
-        Window.bind(on_keyboard=self._manejar_tecla_atras)
         self._mostrar_pantalla_acceso()
         return self.raiz
-
-    def _manejar_tecla_atras(self, window, key, *args):
-        if key == 27:
-            if hasattr(self, "area_vistas") and self.vista_actual != "chat":
-                self.cambiar_vista("chat")
-                return True
-        return False
 
     def _mostrar_pantalla_acceso(self):
         if self._ev_pulso is not None:
@@ -152,26 +141,6 @@ class LiriaApp(App):
         except Exception as e:
             registrar_error_silencioso("on_start_tts", e)
 
-        def _seguridad_y_bcv_background():
-            for mod_name, fn_name in (
-                ("boveda_cripto", "activar_watchdog_global"),
-                ("centinela_supremo", "defensa_suprema_arranque"),
-                ("fortaleza_liria", "mantenimiento_preventivo"),
-            ):
-                try:
-                    mod = __import__(mod_name, fromlist=[fn_name])
-                    getattr(mod, fn_name)()
-                except Exception:
-                    pass
-            try:
-                from datos_pago import obtener_tasa_bcv_segura
-                obtener_tasa_bcv_segura()
-                Clock.schedule_once(lambda d: self.refrescar_barra(), 0)
-            except Exception:
-                pass
-
-        threading.Thread(target=_seguridad_y_bcv_background, daemon=True).start()
-
     def on_pause(self):
         self.charla_continua = False
         if hasattr(self, "b_hablar_live"):
@@ -221,7 +190,6 @@ class LiriaApp(App):
                 self.b_voz_sw.bg_color = C_ESMERALDA
             btn.text = "En Vivo"
             btn.bg_color = C_ROJO
-            self.cambiar_vista("chat")
             self.agregar_chat("Liria AI", "Conversación directa activada. Háblame ahora...", guardar=False)
             self._activar_escucha_directa()
         else:
@@ -254,13 +222,6 @@ class LiriaApp(App):
             return
         self.accion_rapida(txt)
 
-    def abrir_vip_seguro(self):
-        try:
-            from fabrica_apps_creador import abrir_panel_creador_supremo
-            abrir_panel_creador_supremo(self)
-        except Exception as e:
-            self.agregar_chat("Liria VIP", f"Aviso al abrir Estudio VIP: {e}", guardar=False)
-
     def cerrar_sesion_actual(self):
         self.charla_continua = False
         try:
@@ -278,28 +239,10 @@ class LiriaApp(App):
                 self.entrada.text = f"{actual} {clip}".strip() if actual else clip
         except Exception:
             pass
-
-    def _chips_segun_rubro(self, rol):
-        r = str(rol or "").lower()
-        if "comida" in r:
-            return [("Tasa BCV", "tasa bcv"), ("Ver Menú", "ver menu"), ("Mesas", "mesas activas"), ("Caja Hoy", "corte de caja")]
-        if "arte" in r or "manga" in r:
-            return [("Crear Manga", "crear manga"), ("Crear Anime", "crear anime"), ("Portada", "crea una portada de El Duelo Eterno"), ("Beat", "compón una melodía cyberpunk")]
-        if "servicio" in r:
-            return [("Tasa BCV", "tasa bcv"), ("Cotización", "crea cotizacion para Cliente por 50$ de Servicio"), ("Recibo", "crea recibo para Cliente por 20$ Servicio"), ("Caja Hoy", "corte de caja")]
-        return [("Tasa BCV", "tasa bcv"), ("Crear Manga", "crear manga"), ("Crear Anime", "crear anime"), ("Limpiar", "limpiar")]
     def iniciar_espacio_principal(self, perfil):
         try:
             self.perfil_activo = perfil
             self.raiz.clear_widgets()
-
-            from android_nativo import compartir_archivo_android
-            from visor_manga_anime import abrir_visor_interno, abrir_galeria_liria
-            from vistas_liria import VistaNegocio, VistaEstudio, VistaNucleo
-
-            self._compartir_archivo = compartir_archivo_android
-            self._abrir_visor = abrir_visor_interno
-            self._abrir_galeria = abrir_galeria_liria
 
             try:
                 from conciencia_viva import obtener_pulso_vital
@@ -327,11 +270,7 @@ class LiriaApp(App):
             self.b_voz_sw.bind(on_press=self.alternar_voz)
             header.add_widget(self.b_voz_sw)
 
-            if es_creador:
-                b_vip = BotonLiria("VIP", bg=C_VIOLETA, size_hint_x=0.15, height=dp(40), font_size="11sp")
-                b_vip.bind(on_press=lambda *a: self.abrir_vip_seguro())
-                header.add_widget(b_vip)
-            else:
+            if not es_creador:
                 b_pro = BotonLiria("PRO", bg=C_DORADO, size_hint_x=0.15, height=dp(40), font_size="11sp")
                 b_pro.bind(on_press=lambda *a: self.abrir_modal_licencia())
                 header.add_widget(b_pro)
@@ -343,29 +282,26 @@ class LiriaApp(App):
             cont.add_widget(header)
 
             pildora_vivo = TarjetaLiria(orientation="horizontal", bg=(0.05, 0.08, 0.14, 0.92), borde=(0.18, 0.26, 0.40, 0.5), radio=10, size_hint_y=None, height=dp(26), padding=[dp(10), dp(2)])
-            self.lbl_barra_vivo = Label(text="", markup=True, font_size="10sp")
+            self.lbl_barra_vivo = Label(text="[color=#10b981]● Red Neuronal y Compañeros Activos[/color]", markup=True, font_size="10sp")
             pildora_vivo.add_widget(self.lbl_barra_vivo)
             cont.add_widget(pildora_vivo)
 
-            self.area_vistas = BoxLayout(orientation="vertical", size_hint=(1, 1))
-
-            self.vista_chat = BoxLayout(orientation="vertical", spacing=dp(6))
             self.scroll = ScrollView(size_hint=(1, 1), bar_width=dp(3), bar_color=(0.0, 0.85, 0.95, 0.4))
             self.chat_box = BoxLayout(orientation="vertical", size_hint_y=None, spacing=dp(10), padding=[dp(2), dp(4)])
             self.chat_box.bind(minimum_height=self.chat_box.setter("height"))
             self.scroll.add_widget(self.chat_box)
-            self.vista_chat.add_widget(self.scroll)
+            cont.add_widget(self.scroll)
 
             fila_chips = BoxLayout(orientation="horizontal", size_hint_y=None, height=dp(32), spacing=dp(5))
-            for ch_txt, ch_cmd in self._chips_segun_rubro(perfil.get("rol")):
+            for ch_txt, ch_cmd in [("Estado IA", "estado ia"), ("Ayuda", "ayuda"), ("Respaldo", "respaldo"), ("Limpiar", "limpiar")]:
                 b_ch = BotonLiria(ch_txt, bg=(0.11, 0.17, 0.29, 1), radio=9, height=dp(30), font_size="11sp")
                 b_ch.bind(on_press=lambda inst, c=ch_cmd: self.accion_rapida(c))
                 fila_chips.add_widget(b_ch)
-            self.vista_chat.add_widget(fila_chips)
+            cont.add_widget(fila_chips)
 
             fila_in = BoxLayout(orientation="horizontal", size_hint_y=None, height=dp(46), spacing=dp(5))
             self.entrada = TextInput(
-                hint_text="Escribe o habla con Liria...",
+                hint_text="Escribe o habla con Liria y sus compañeros...",
                 multiline=False, font_size="14sp",
                 padding=[dp(12), dp(12), dp(12), dp(12)],
                 background_normal="", background_active="",
@@ -385,37 +321,15 @@ class LiriaApp(App):
             fila_in.add_widget(b_peg)
             fila_in.add_widget(b_voz)
             fila_in.add_widget(b_env)
-            self.vista_chat.add_widget(fila_in)
-
-            self.vista_negocio = VistaNegocio(self)
-            self.vista_estudio = VistaEstudio(self)
-            self.vista_nucleo = VistaNucleo(self)
-
-            self.area_vistas.add_widget(self.vista_chat)
-            cont.add_widget(self.area_vistas)
-
-            nav_bar = BoxLayout(orientation="horizontal", size_hint_y=None, height=dp(44), spacing=dp(6))
-            self.btns_nav = {}
-            for clave_v, titulo_v in [
-                ("chat", "Liria"),
-                ("negocio", "Negocio"),
-                ("estudio", "Estudio"),
-                ("nucleo", "Núcleo"),
-            ]:
-                bn = BotonLiria(titulo_v, bg=C_CIAN if clave_v == "chat" else C_GRIS, height=dp(42), font_size="12sp")
-                bn.bind(on_press=lambda inst, kv=clave_v: self.cambiar_vista(kv))
-                self.btns_nav[clave_v] = bn
-                nav_bar.add_widget(bn)
-            cont.add_widget(nav_bar)
+            cont.add_widget(fila_in)
 
             self.raiz.add_widget(cont)
-            self.refrescar_barra()
 
             for item_prev in self._mensajes_guardados:
                 if isinstance(item_prev, dict) and item_prev.get("emisor") and item_prev.get("texto"):
                     self.agregar_chat(item_prev["emisor"], item_prev["texto"], guardar=False)
 
-            saludo_ini = f"Hola {perfil.get('nombre', 'Socio')}. Sistema autónomo listo: usa las pestañas de abajo o háblame directamente."
+            saludo_ini = f"Hola {perfil.get('nombre', 'Socio')}. Red neuronal y compañeros listos."
             self.agregar_chat("Liria AI", saludo_ini, guardar=False)
             if self.voz_activa:
                 try:
@@ -429,47 +343,6 @@ class LiriaApp(App):
         except Exception:
             self.raiz.clear_widgets()
             self.raiz.add_widget(self._crear_pantalla_error("Error en espacio principal", traceback.format_exc()))
-    def cambiar_vista(self, nombre_vista):
-        self.vista_actual = nombre_vista
-        self.area_vistas.clear_widgets()
-        for k, btn in self.btns_nav.items():
-            btn.bg_color = C_CIAN if k == nombre_vista else C_GRIS
-
-        if nombre_vista == "chat":
-            self.area_vistas.add_widget(self.vista_chat)
-        elif nombre_vista == "negocio":
-            self.vista_negocio.refrescar()
-            self.area_vistas.add_widget(self.vista_negocio)
-        elif nombre_vista == "estudio":
-            self.area_vistas.add_widget(self.vista_estudio)
-        elif nombre_vista == "nucleo":
-            self.vista_nucleo.refrescar()
-            self.area_vistas.add_widget(self.vista_nucleo)
-
-    def ejecutar_desde_vista(self, cmd):
-        self.cambiar_vista("chat")
-        self.accion_rapida(cmd)
-
-    def refrescar_barra(self):
-        if not hasattr(self, "lbl_barra_vivo"):
-            return
-        try:
-            from memoria_autonoma import resumen_caja_hoy
-            r = resumen_caja_hoy()
-            tasa_s = f"BCV: {r['tasa_bcv']:,.2f} Bs." if r["tasa_bcv"] > 0 else "Offline"
-            hw_s = ""
-            try:
-                from conciencia_viva import obtener_resumen_hardware
-                hw_s = f"  |  [color=#94a3b8]{obtener_resumen_hardware()}[/color]"
-            except Exception:
-                pass
-            self.lbl_barra_vivo.text = (
-                f"[color=#38bdf8]Caja: ${r['balance_usd']:,.2f}[/color]  |  "
-                f"[color=#fbbf24]{tasa_s}[/color]{hw_s}"
-            )
-        except Exception:
-            self.lbl_barra_vivo.text = "[color=#10b981]● Núcleo Autónomo Activo[/color]"
-
     def _pulso_background(self, dt):
         try:
             msg, _ = self._obtener_pulso_vital(self.perfil_activo)
@@ -534,15 +407,7 @@ class LiriaApp(App):
             self._mensajes_guardados = self._mensajes_guardados[-12:]
             self._guardar_historial_persistente()
 
-        ruta_img = None
         texto_mostrar = str(texto)
-        for pref in ("IMG_MANGA::", "IMG_BIZ::", "RECIBO_PNG::"):
-            if texto_mostrar.startswith(pref):
-                partes = texto_mostrar.split("::", 2)
-                if len(partes) == 3:
-                    ruta_img, texto_mostrar = partes[1], partes[2]
-                break
-
         es_usuario = emisor == "Tú"
         bg_burbuja = (0.08, 0.21, 0.28, 0.96) if es_usuario else (0.07, 0.11, 0.19, 0.98)
         borde_burbuja = C_ESMERALDA if es_usuario else C_CIAN
@@ -551,7 +416,7 @@ class LiriaApp(App):
         fila = BoxLayout(orientation="horizontal", size_hint_y=None)
         fila.bind(minimum_height=fila.setter("height"))
 
-        burbuja = BurbujaChat(bg=bg_burbuja, borde=borde_burbuja, size_hint_x=0.88 if not ruta_img else 0.96)
+        burbuja = BurbujaChat(bg=bg_burbuja, borde=borde_burbuja, size_hint_x=0.88)
         lbl = Label(
             text=f"[b][color={color_nombre}]{emisor}[/color][/b]\n{texto_mostrar}",
             markup=True, size_hint_y=None, halign="left", valign="top",
@@ -561,21 +426,7 @@ class LiriaApp(App):
         lbl.bind(texture_size=lambda inst, ts: setattr(inst, "height", ts[1] + dp(4)))
         burbuja.add_widget(lbl)
 
-        if ruta_img and os.path.exists(ruta_img):
-            marco_img = TarjetaLiria(orientation="vertical", bg=(0.03, 0.05, 0.09, 1), borde=(0.0, 0.85, 0.95, 0.35), radio=10, size_hint_y=None, height=dp(280), padding=dp(4))
-            img_w = Image(source=ruta_img, allow_stretch=True, keep_ratio=True)
-            marco_img.add_widget(img_w)
-            burbuja.add_widget(marco_img)
-
-            fila_acciones = BoxLayout(orientation="horizontal", size_hint_y=None, height=dp(42), spacing=dp(8))
-            b_ver = BotonLiria("Abrir Estudio", bg=C_VIOLETA, height=dp(40))
-            b_ver.bind(on_press=lambda *a, r=ruta_img: self._abrir_visor(r, self._compartir_archivo))
-            b_sh = BotonLiria("Compartir", bg=C_ESMERALDA, height=dp(40))
-            b_sh.bind(on_press=lambda *a, r=ruta_img: self._compartir_archivo(r))
-            fila_acciones.add_widget(b_ver)
-            fila_acciones.add_widget(b_sh)
-            burbuja.add_widget(fila_acciones)
-        elif not es_usuario and len(texto_mostrar) > 12:
+        if not es_usuario and len(texto_mostrar) > 12:
             fila_cop = BoxLayout(orientation="horizontal", size_hint_y=None, height=dp(28), spacing=dp(6))
             fila_cop.add_widget(Widget())
             b_oir = BotonLiria("Oír", bg=(0.12, 0.35, 0.52, 1), size_hint_x=None, width=dp(52), height=dp(26), font_size="10sp")
@@ -591,7 +442,7 @@ class LiriaApp(App):
             fila.add_widget(burbuja)
         else:
             fila.add_widget(burbuja)
-            fila.add_widget(Widget(size_hint_x=0.04 if ruta_img else 0.12))
+            fila.add_widget(Widget(size_hint_x=0.12))
 
         self.chat_box.add_widget(fila)
         Clock.schedule_once(self._bajar_scroll, 0.18)
@@ -674,7 +525,6 @@ class LiriaApp(App):
         self._procesando_msg = False
         self._quitar_pensando()
         self.agregar_chat("Liria AI", resp)
-        self.refrescar_barra()
 
         if self.voz_activa:
             try:
@@ -683,62 +533,10 @@ class LiriaApp(App):
             except Exception:
                 pass
 
-        if isinstance(resp, str) and resp.startswith("IMG_MANGA::"):
-            partes = resp.split("::", 2)
-            if len(partes) == 3 and os.path.exists(partes[1]):
-                Clock.schedule_once(lambda dt, r=partes[1]: self._abrir_visor(r, self._compartir_archivo), 0.35)
-                return
-
         if self.charla_continua:
             palabras = len(str(resp).split())
             espera = min(11.0, max(2.8, palabras * 0.36))
             Clock.schedule_once(self._activar_escucha_directa, espera)
-    def abrir_menu_poderes(self):
-        from catalogo_poderes import buscar_poderes
-        box = BoxLayout(orientation="vertical", padding=dp(10), spacing=dp(8))
-        inp_busq = TextInput(
-            hint_text="Buscar poder (ej. manga, bcv, caja, rpg, virus)...",
-            multiline=False,
-            size_hint_y=None,
-            height=dp(40),
-            font_size="13sp",
-            background_normal="",
-            background_active="",
-            background_color=(0.10, 0.15, 0.25, 1),
-            foreground_color=(1, 1, 1, 1),
-            hint_text_color=(0.55, 0.65, 0.80, 1),
-        )
-        box.add_widget(inp_busq)
-
-        sec_actual = {"val": None}
-        fila_sec = BoxLayout(orientation="horizontal", size_hint_y=None, height=dp(32), spacing=dp(4))
-        for etiq, sec_key in [("Todos", None), ("Arte", "Estudio"), ("Negocio", "Negocio"), ("IA", "Núcleo"), ("Juegos", "Juegos")]:
-            bs = BotonLiria(etiq, bg=(0.14, 0.24, 0.38, 1), height=dp(30), font_size="10sp")
-            bs.bind(on_press=lambda inst, sk=sec_key: (sec_actual.update({"val": sk}), _poblar_grid(inp_busq.text)))
-            fila_sec.add_widget(bs)
-        box.add_widget(fila_sec)
-
-        sc = ScrollView()
-        grid = GridLayout(cols=2, spacing=dp(8), size_hint_y=None)
-        grid.bind(minimum_height=grid.setter("height"))
-        pop = Popup(title="Superpoderes Autónomos Liria AI", content=box, size_hint=(0.95, 0.88))
-
-        def _poblar_grid(filtro=""):
-            grid.clear_widgets()
-            for nom, cmd in buscar_poderes(filtro, sec_actual["val"]):
-                b = BotonLiria(nom, bg=(0.12, 0.22, 0.40, 1), height=dp(44), font_size="11sp")
-                b.bind(on_press=lambda inst, c=cmd: (pop.dismiss(), self.ejecutar_desde_vista(c)))
-                grid.add_widget(b)
-
-        inp_busq.bind(text=lambda inst, val: _poblar_grid(val))
-        _poblar_grid("")
-
-        sc.add_widget(grid)
-        box.add_widget(sc)
-        b_c = BotonLiria("Cerrar", bg=C_ROJO, height=dp(42))
-        b_c.bind(on_press=pop.dismiss)
-        box.add_widget(b_c)
-        pop.open()
 
     def abrir_modal_licencia(self):
         from licencias import activar_con_clave, detalle_licencia_actual, obtener_id_dispositivo

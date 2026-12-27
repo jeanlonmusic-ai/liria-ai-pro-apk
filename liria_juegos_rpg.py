@@ -299,3 +299,83 @@ def procesar_juegos_rpg(texto):
             _guardar_estado(est)
             return f"DUELO DE DADOS: Sacaste {tuyo} vs Liria {liria_d}. Liria gana esta ronda (-{apuesta} Oro | Total: {est['oro']})."
         return f"DUELO DE DADOS: Empate técnico ({tuyo} a {liria_d}). Conservas tus {est['oro']} Oro."
+    if any(p in low for p in ("tienda rpg", "ver tienda", "mercado rpg")):
+        inv = ", ".join(est["equipo"]) if est["equipo"] else "Ninguno aún"
+        return (
+            f"TIENDA RPG (Tu Oro: {est['oro']}):\n"
+            "• 'comprar espada' -> Espada de Plasma (120 Oro | +150 XP)\n"
+            "• 'comprar escudo' -> Escudo Orbital (100 Oro | +120 XP)\n"
+            "• 'comprar amuleto' -> Amuleto de Iris (180 Oro | +250 XP)\n"
+            f"Tu equipo actual: {inv}"
+        )
+
+    for clave_it, (nombre_it, costo, bono_xp) in _TIENDA_ITEMS.items():
+        if f"comprar {clave_it}" in low:
+            if nombre_it in est["equipo"]:
+                return f"Ya tienes equipado: {nombre_it}."
+            if est["oro"] < costo:
+                return f"Oro insuficiente para {nombre_it} (cuesta {costo} Oro y tienes {est['oro']})."
+            est["oro"] -= costo
+            est["xp"] += bono_xp
+            est["equipo"].append(nombre_it)
+            avisos = _guardar_estado(est)
+            return f"¡EQUIPADO: {nombre_it}! (+{bono_xp} XP). Oro restante: {est['oro']} | Nivel {est['nivel']}.{_pie_avisos(avisos)}"
+
+    if any(p in low for p in ("girar ruleta", "ruleta", "suerte")):
+        ahora = time.time()
+        restante = int(15 - (ahora - float(est.get("ruleta_ts", 0.0))))
+        if restante > 0:
+            return f"La Ruleta Cuántica está recargando energía. Espera {restante}s para volver a girar."
+        est["ruleta_ts"] = ahora
+        premios = [
+            ("¡PREMIO MAYOR! +150 Oro y +200 XP", 150, 200),
+            ("¡Cofre de Cristal! +80 Oro y +100 XP", 80, 100),
+            ("¡Impulso de Energía! +45 Oro y +120 XP", 45, 120),
+            ("¡Moneda de Bronce! +25 Oro y +50 XP", 25, 50),
+        ]
+        msg, p_oro, p_xp = random.choice(premios)
+        est["oro"] += p_oro
+        est["xp"] += p_xp
+        avisos = _guardar_estado(est)
+        return f"RULETA LIRIA: {msg}\nAcumulado: {est['oro']} Oro | {est['xp']} XP (Nivel {est['nivel']}).{_pie_avisos(avisos)}"
+
+    if any(p in low for p in ("cofre diario", "abrir cofre", "recompensa diaria")):
+        hoy_dt = datetime.date.today()
+        hoy = hoy_dt.isoformat()
+        ayer = (hoy_dt - datetime.timedelta(days=1)).isoformat()
+        if est.get("cofre_fecha") == hoy:
+            return f"Ya abriste tu Cofre Diario hoy ({hoy}). Racha: {est['racha_dias']} días | {est['oro']} Oro."
+        est["racha_dias"] = (est.get("racha_dias", 0) + 1) if est.get("cofre_fecha") == ayer else 1
+        est["cofre_fecha"] = hoy
+        bono_oro = 100 + min(140, (est["racha_dias"] - 1) * 20)
+        est["oro"] += bono_oro
+        est["xp"] += 150
+        avisos = _guardar_estado(est)
+        return f"¡COFRE DIARIO ABIERTO! (Racha: {est['racha_dias']} días) +{bono_oro} Oro y +150 XP.\nTotal: {est['oro']} Oro | Nivel {est['nivel']}.{_pie_avisos(avisos)}"
+
+    if any(p in low for p in ("trivia", "pregunta juego", "quiz")):
+        preg, resp = random.choice(_TRIVIAS)
+        est["trivia_resp"] = resp
+        _guardar_estado(est)
+        return f"TRIVIA RELÁMPAGO (+45 Oro): {preg}\n(Escribe tu respuesta en el chat o pide 'pista trivia')"
+
+    if any(p in low for p in ("reto mental", "acertijo", "adivinanza")):
+        return f"RETO MENTAL: {random.choice(_RETOS_MENTALES)}"
+
+    if any(p in low for p in ("cuentame una historia", "relato corto", "cuenta una historia")):
+        return random.choice(_RELATOS_GUAYANA)
+
+    if any(p in low for p in ("mi perfil rpg", "estado rpg", "nivel rpg", "mis logros")):
+        rango = _rango_por_nivel(est["nivel"])
+        poder = calcular_poder_heroe(est)
+        inv = ", ".join(est["equipo"]) if est["equipo"] else "Sin equipo"
+        lgs = ", ".join(est["logros"]) if est["logros"] else "Ninguno aún"
+        m_estado = "Completada" if est.get("mision_completada") else est.get("mision_desc", "")
+        return (
+            f"PERFIL RPG: Nivel {est['nivel']} ({rango}) | Poder: {poder} | Oro: {est['oro']} | XP: {est['xp']}\n"
+            f"• Misión Diaria: {m_estado}\n"
+            f"• Equipo: {inv}\n"
+            f"• Logros: {lgs}"
+        )
+
+    return None

@@ -1,3 +1,4 @@
+import os
 import re
 from kivy.utils import platform
 
@@ -5,6 +6,7 @@ _tts_engine = None
 _tts_listo = False
 _tts_cola = []
 _tts_listener_ref = None
+_voz_callback_activo = None
 
 def _registrar_error_nativo(origen, err):
     try:
@@ -52,7 +54,7 @@ if platform == "android":
                     except Exception as e:
                         _registrar_error_nativo("tts_idioma", e)
                     _tts_listo = True
-                    pendientes = list(_tts_cola)
+                    pendientes = list(_tts_cola[-2:])
                     _tts_cola.clear()
                     for msg in pendientes:
                         _hablar_ahora(msg)
@@ -60,7 +62,6 @@ if platform == "android":
                     _registrar_error_nativo("tts_onInit", f"Fallo al iniciar TTS status={status}")
     except Exception as e:
         _registrar_error_nativo("clase_TTSInitListener", e)
-
 def inicializar_tts_android():
     global _tts_engine, _tts_listo, _tts_listener_ref
     if platform != "android":
@@ -130,6 +131,8 @@ def hablar_android(texto):
         _registrar_error_nativo("hablar_android", e)
 
 def detener_voz_android():
+    global _tts_cola
+    _tts_cola.clear()
     if platform == "android" and _tts_engine is not None and _tts_listo:
         try:
             from android.runnable import run_on_ui_thread
@@ -150,10 +153,11 @@ def linterna_android(encender=True):
             flash.on() if encender else flash.off()
             return "Linterna encendida." if encender else "Linterna apagada."
         except Exception as e:
+            _registrar_error_nativo("linterna_android", e)
             return f"No pude activar el flash: {e}"
     return "Linterna disponible solo en Android."
-
 def escuchar_voz_android(callback_texto):
+    global _voz_callback_activo
     if platform != "android":
         callback_texto("hola liria")
         return
@@ -164,57 +168,108 @@ def escuchar_voz_android(callback_texto):
         Intent = autoclass("android.content.Intent")
         RecognizerIntent = autoclass("android.speech.RecognizerIntent")
 
+        if _voz_callback_activo is not None:
+            try:
+                activity.unbind(on_activity_result=_voz_callback_activo)
+            except Exception:
+                pass
+            _voz_callback_activo = None
+
         intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
         intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
         intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "es-VE")
         intent.putExtra(RecognizerIntent.EXTRA_PROMPT, "Habla con Liria AI...")
 
         def al_recibir_voz(request_code, result_code, data):
-            activity.unbind(on_activity_result=al_recibir_voz)
-            if request_code == 9001 and result_code == -1 and data is not None:
+            global _voz_callback_activo
+            if request_code != 9001:
+                return
+            try:
+                activity.unbind(on_activity_result=al_recibir_voz)
+            except Exception:
+                pass
+            _voz_callback_activo = None
+            if result_code == -1 and data is not None:
                 resultados = data.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
                 if resultados and resultados.size() > 0:
                     callback_texto(str(resultados.get(0)))
 
+        _voz_callback_activo = al_recibir_voz
         activity.bind(on_activity_result=al_recibir_voz)
         PythonActivity.mActivity.startActivityForResult(intent, 9001)
     except Exception as e:
+        _voz_callback_activo = None
         _registrar_error_nativo("escuchar_voz_android", e)
 
 def compartir_archivo_android(ruta_archivo):
-    if platform == "android":
-        try:
-            from plyer import share
-            share.share(filepath=ruta_archivo, title="Compartir creación de Liria AI")
+    if platform != "android" or not ruta_archivo or not os.path.exists(ruta_archivo):
+        return False
+    try:
+        from plyer import share
+        share.share(filepath=ruta_archivo, title="Compartir creación de Liria AI")
+        return True
+    except Exception:
+        pass
+
+    try:
+        from jnius import autoclass
+        PythonActivity = autoclass("org.kivy.android.PythonActivity")
+        Intent = autoclass("android.content.Intent")
+        MediaStoreImages = autoclass("android.provider.MediaStore$Images$Media")
+        Uri = autoclass("android.net.Uri")
+        actividad = PythonActivity.mActivity
+
+        url_media = MediaStoreImages.insertImage(
+            actividad.getContentResolver(),
+            os.path.abspath(ruta_archivo),
+            os.path.basename(ruta_archivo),
+            "Creado con Liria AI 1000x PRO"
+        )
+        uri = Uri.parse(url_media) if url_media else None
+        if uri is not None:
+            intent = Intent(Intent.ACTION_SEND)
+            intent.setType("image/*")
+            intent.putExtra(Intent.EXTRA_STREAM, uri)
+            intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            chooser = Intent.createChooser(intent, "Compartir creación de Liria AI")
+            actividad.startActivity(chooser)
             return True
-        except Exception:
-            try:
-                from jnius import autoclass
-                StrictMode = autoclass("android.os.StrictMode")
-                StrictMode.disableDeathOnFileUriExposure()
-                PythonActivity = autoclass("org.kivy.android.PythonActivity")
-                Intent = autoclass("android.content.Intent")
-                Uri = autoclass("android.net.Uri")
-                File = autoclass("java.io.File")
-                intent = Intent(Intent.ACTION_SEND)
-                intent.setType("image/*")
-                uri = Uri.fromFile(File(ruta_archivo))
-                intent.putExtra(Intent.EXTRA_STREAM, uri)
-                intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                chooser = Intent.createChooser(intent, "Compartir creación de Liria AI")
-                PythonActivity.mActivity.startActivity(chooser)
-                return True
-            except Exception as e:
-                _registrar_error_nativo("compartir_archivo_android", e)
+    except Exception as e:
+        _registrar_error_nativo("compartir_mediastore", e)
+
+    try:
+        from jnius import autoclass
+        StrictMode = autoclass("android.os.StrictMode")
+        StrictMode.disableDeathOnFileUriExposure()
+        PythonActivity = autoclass("org.kivy.android.PythonActivity")
+        Intent = autoclass("android.content.Intent")
+        Uri = autoclass("android.net.Uri")
+        File = autoclass("java.io.File")
+        intent = Intent(Intent.ACTION_SEND)
+        intent.setType("image/*")
+        uri = Uri.fromFile(File(ruta_archivo))
+        intent.putExtra(Intent.EXTRA_STREAM, uri)
+        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        chooser = Intent.createChooser(intent, "Compartir creación de Liria AI")
+        PythonActivity.mActivity.startActivity(chooser)
+        return True
+    except Exception as e:
+        _registrar_error_nativo("compartir_archivo_android", e)
     return False
 
 def abrir_app_android(nombre_app):
     paquetes = {
-        "whatsapp": "com.whatsapp", "youtube": "com.google.android.youtube",
-        "chrome": "com.android.chrome", "ibis paint": "jp.ne.ibis.ibispaintx.app",
-        "ibis": "jp.ne.ibis.ibispaintx.app", "instagram": "com.instagram.android",
-        "tiktok": "com.zhiliaoapp.musically", "telegram": "org.telegram.messenger",
-        "spotify": "com.spotify.music", "galeria": "com.google.android.apps.photos"
+        "whatsapp": "com.whatsapp",
+        "whatsapp business": "com.whatsapp.w4b",
+        "youtube": "com.google.android.youtube",
+        "chrome": "com.android.chrome",
+        "ibis paint": "jp.ne.ibis.ibispaintx.app",
+        "ibis": "jp.ne.ibis.ibispaintx.app",
+        "instagram": "com.instagram.android",
+        "tiktok": "com.zhiliaoapp.musically",
+        "telegram": "org.telegram.messenger",
+        "spotify": "com.spotify.music",
+        "galeria": "com.google.android.apps.photos",
     }
     pkg = next((v for k, v in paquetes.items() if k in nombre_app.lower()), None)
     if not pkg:
@@ -228,7 +283,8 @@ def abrir_app_android(nombre_app):
             if intent:
                 actividad.startActivity(intent)
                 return f"Abriendo {nombre_app}..."
-            return f"La app {nombre_app} no parece estar instalada."
+            return f"La app {nombre_app} no parece estar instalada o requiere permiso de visibilidad."
         except Exception as e:
+            _registrar_error_nativo("abrir_app_android", e)
             return f"Error al abrir app: {e}"
     return f"Simulando apertura de {nombre_app}."

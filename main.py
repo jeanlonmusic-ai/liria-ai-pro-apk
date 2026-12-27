@@ -46,7 +46,7 @@ class LiriaApp(App):
     def build(self):
         _forzar_vertical_android()
         self.title = "Liria AI 1000x PRO"
-        self.voz_activa = False
+        self.voz_activa = True
         self.historial = ""
         self._procesando_msg = False
         self._burbuja_pensando = None
@@ -84,6 +84,12 @@ class LiriaApp(App):
         except Exception:
             pass
 
+        try:
+            from android_nativo import inicializar_tts_android
+            inicializar_tts_android()
+        except Exception:
+            pass
+
         if platform != "android":
             try:
                 from boveda_cripto import activar_watchdog_global
@@ -98,11 +104,19 @@ class LiriaApp(App):
     def on_resume(self):
         _forzar_vertical_android()
         return True
-
     def alternar_voz(self, btn):
         self.voz_activa = not self.voz_activa
         btn.text = "Voz: ON" if self.voz_activa else "Voz: OFF"
         btn.bg_color = (0.06, 0.72, 0.50, 1) if self.voz_activa else (0.25, 0.30, 0.42, 1)
+        try:
+            from android_nativo import hablar_android, detener_voz_android
+            if self.voz_activa:
+                hablar_android("Voz activada.")
+            else:
+                detener_voz_android()
+        except Exception:
+            pass
+
     def iniciar_espacio_principal(self, perfil):
         try:
             self.perfil_activo = perfil
@@ -153,7 +167,7 @@ class LiriaApp(App):
             self.lbl_estado = Label(text=f"[b][color=#00f0ff]Liria AI[/color][/b]\n[size=11sp][color=#94a3b8]{perfil.get('nombre', 'Socio')}[/color][/size]", markup=True, font_size="13sp", halign="left")
             top.add_widget(self.lbl_estado)
 
-            b_voz_sw = BotonPro(text="Voz: OFF", bg_color=(0.25, 0.30, 0.42, 1), size_hint_x=0.22, font_size="11sp")
+            b_voz_sw = BotonPro(text="Voz: ON", bg_color=(0.06, 0.72, 0.50, 1), size_hint_x=0.22, font_size="11sp")
             b_voz_sw.bind(on_press=self.alternar_voz)
             b_neg = BotonPro(text="Caja", bg_color=(0.06, 0.72, 0.50, 1), size_hint_x=0.20, font_size="11sp")
             b_neg.bind(on_press=lambda *a: abrir_centro_tactil_negocio(self.accion_rapida, self.refrescar_barra))
@@ -202,7 +216,15 @@ class LiriaApp(App):
             cont.add_widget(crear_barra_navegacion_inferior(self))
             self.raiz.add_widget(cont)
 
-            self.agregar_chat("Liria AI", f"¡Hola {perfil.get('nombre', 'Socio')}! Estoy lista para ayudarte con tu negocio, arte o seguridad.")
+            saludo_ini = f"¡Hola {perfil.get('nombre', 'Socio')}! Estoy lista para ayudarte con tu negocio, arte o seguridad."
+            self.agregar_chat("Liria AI", saludo_ini)
+            if self.voz_activa:
+                try:
+                    from android_nativo import hablar_android
+                    hablar_android(saludo_ini)
+                except Exception:
+                    pass
+
             if not perfil.get("creador"):
                 Clock.schedule_once(lambda dt: mostrar_bienvenida_personalizada(self), 0.6)
             Clock.schedule_interval(self._pulso_background, 60)
@@ -210,7 +232,6 @@ class LiriaApp(App):
         except Exception:
             self.raiz.clear_widgets()
             self.raiz.add_widget(self._crear_pantalla_error("Error en espacio principal", traceback.format_exc()))
-
     def refrescar_barra(self):
         if hasattr(self, "lbl_barra_vivo") and hasattr(self, "_obtener_barra_resumen_vivo"):
             self.lbl_barra_vivo.text = self._obtener_barra_resumen_vivo()
@@ -220,6 +241,9 @@ class LiriaApp(App):
             msg, _ = self._obtener_pulso_vital(self.perfil_activo)
             if msg:
                 self.agregar_chat("Liria AI", msg)
+                if self.voz_activa:
+                    from android_nativo import hablar_android
+                    hablar_android(msg)
         except Exception:
             pass
 
@@ -255,6 +279,7 @@ class LiriaApp(App):
             except Exception:
                 pass
             self._burbuja_pensando = None
+
     def agregar_chat(self, emisor, texto):
         if texto == "__LIMPIAR__":
             self.chat_box.clear_widgets()
@@ -352,14 +377,11 @@ class LiriaApp(App):
         self.agregar_chat("Liria AI", resp)
         self.refrescar_barra()
         if self.voz_activa:
-            texto_voz = re.sub(r"\[/?[a-zA-Z0-9=#]+\]", "", resp)[:220]
-            def _hablar():
-                try:
-                    from android_nativo import hablar_android
-                    hablar_android(texto_voz)
-                except Exception:
-                    pass
-            threading.Thread(target=_hablar, daemon=True).start()
+            try:
+                from android_nativo import hablar_android
+                hablar_android(resp)
+            except Exception:
+                pass
 
     def abrir_menu_poderes(self):
         from catalogo_poderes import PODERES_CATEGORIAS

@@ -1,6 +1,5 @@
 import os
 import re
-import json
 import time
 import numpy as np
 from rutas_sistema import (
@@ -24,45 +23,30 @@ def _importar_seguro(nombre_modulo, nombre_func, fallback=None):
         return fallback if fallback is not None else (lambda *a, **kw: None)
 
 
-# --- IMPORTS DEL NÚCLEO, SEGURIDAD Y COMPAÑEROS ---
-registrar_cedula_creador = _importar_seguro("doble_biometria_creador", "registrar_cedula_creador")
-verificar_cedula_creador = _importar_seguro("doble_biometria_creador", "verificar_cedula_creador")
-estado_doble_biometria = _importar_seguro("doble_biometria_creador", "estado_doble_biometria", lambda: "Biometría no disponible.")
-
+# --- IMPORTS DE RED NEURONAL, CEREBRO Y COMPAÑEROS ---
 procesar_licencias = _importar_seguro("licencias", "procesar_licencias")
 obtener_id_dispositivo = _importar_seguro("licencias", "obtener_id_dispositivo", lambda: "ANDROID_DEV")
-procesar_guardian_cliente = _importar_seguro("guardian_cliente", "procesar_guardian_cliente")
-procesar_perfiles_trabajo = _importar_seguro("perfiles_trabajo", "procesar_perfiles_trabajo")
 es_trabajador_cobro = _importar_seguro("perfiles_trabajo", "es_trabajador_cobro", lambda: False)
-procesar_comandos_promo = _importar_seguro("pases_promo", "procesar_comandos_promo")
-procesar_antivirus = _importar_seguro("antivirus_supremo", "procesar_antivirus")
-ejecutar_poderes_dinamicos = _importar_seguro("escudo_10000x", "ejecutar_poderes_dinamicos")
 
-# Cerebro y Red Neuronal
 pensar_como_humano = _importar_seguro("cerebro_humano_liria", "pensar_como_humano")
 conversar_local = _importar_seguro("liria_charla_local", "conversar_local", lambda t: f"¡Aquí estoy! Procesando: {t}")
 humanizar_respuesta = _importar_seguro("personalidad_humana", "humanizar_respuesta", lambda r, t="": r)
 ejecutar_autodesarrollo = _importar_seguro("autodesarrollo", "ejecutar_autodesarrollo", lambda: "Módulo de autodesarrollo listo.")
 es_pregunta_o_consulta = _importar_seguro("respondedor", "es_pregunta_o_consulta", lambda t: False)
 responder_pregunta = _importar_seguro("respondedor", "responder_pregunta")
-ejecutar_accion = _importar_seguro("liria_comandos", "ejecutar_accion")
 buscar_en_google = _importar_seguro("buscador_google", "buscar_en_google")
 entrenar = _importar_seguro("entrenar_asistente", "entrenar")
 tokenizar = _importar_seguro("entrenar_asistente", "tokenizar", lambda t: t.lower().split())
 
-# Compañeros de Red (Liria, Aether, Orion + Iris listo para conectar)
+# Compañeros de Red (Liria, Aether, Orion)
 consultar_red_companera = _importar_seguro("red_companera_liria", "consultar_red_companera")
 consultar_red_aether = _importar_seguro("red_companera_aether", "consultar_red_aether")
 consultar_red_orion = _importar_seguro("red_companero_orion", "consultar_red_orion")
 
-# Negocio y Utilidades Base
-procesar_corporativo_pro = _importar_seguro("liria_corporativo_pro", "procesar_corporativo_pro")
-procesar_negocios = _importar_seguro("liria_negocios", "procesar_negocios")
-procesar_utilidades_pro = _importar_seguro("liria_utilidades_pro", "procesar_utilidades_pro")
-
 # Android Nativo
 abrir_app_android = _importar_seguro("android_nativo", "abrir_app_android")
 linterna_android = _importar_seguro("android_nativo", "linterna_android")
+
 def _limpiar_entrada_voz(texto):
     t = str(texto or "").strip()
     t = re.sub(r"^(?:oye\s+liria|hola\s+liria|liria)[,:\s]+", "", t, flags=re.IGNORECASE).strip()
@@ -70,37 +54,18 @@ def _limpiar_entrada_voz(texto):
     return t or str(texto or "").strip()
 
 
-def _conversion_rapida_bcv(low_in):
-    m_usd_bs = re.search(r"(\d+(?:[.,]\d+)?)\s*(?:\$|usd|dolares|dólares)\s+(?:a|en)\s+(?:bs|bolivares|bolívares)", low_in)
-    m_bs_usd = re.search(r"(\d+(?:[.,]\d+)?)\s*(?:bs|bolivares|bolívares)\s+(?:a|en)\s+(?:\$|usd|dolares|dólares)", low_in)
-    if not m_usd_bs and not m_bs_usd:
-        return None
-    try:
-        from datos_pago import obtener_tasa_bcv_segura
-        tasa = float(obtener_tasa_bcv_segura() or 0.0)
-        if tasa <= 0:
-            return "Sin conexión BCV ahora mismo para convertir el monto."
-        if m_usd_bs:
-            usd = float(m_usd_bs.group(1).replace(",", "."))
-            return f"[b]${usd:,.2f} USD[/b] a tasa BCV ({tasa:,.2f} Bs.) = [b]{usd * tasa:,.2f} Bs.[/b]"
-        bs = float(m_bs_usd.group(1).replace(",", "."))
-        return f"[b]{bs:,.2f} Bs.[/b] a tasa BCV ({tasa:,.2f} Bs.) = [b]${bs / tasa:,.2f} USD[/b]"
-    except Exception:
-        return None
-
-
 def _ayuda_segun_perfil(perfil):
     es_creador = bool((perfil or {}).get("creador")) and not es_trabajador_cobro()
     lineas = [
-        "[b][color=#00f0ff]COMANDOS RÁPIDOS DE LIRIA AI 2.0:[/color][/b]",
-        "• Finanzas VE: 'tasa bcv', '35$ a bs', 'iva de 120', '15% de 300', 'ganancia 30% sobre 50'",
-        "• Compañeros IA: habla con Liria, Aether, Orion o Iris",
-        "• Utilidades: 'que hora es', 'genera contraseña', 'validar rif J-12345678-9'",
-        "• Negocio: 'crea cotizacion para Cliente por 50$ de Servicio', 'corte de caja'",
+        "[b][color=#00f0ff]COMANDOS DE LIRIA AI 2.0:[/color][/b]",
+        "• Conversación y preguntas: habla con Liria sobre cualquier tema",
+        "• Compañeros IA: consulta a Liria, Aether u Orion",
+        "• Web y Android: 'busca en google ...', 'abre ...', 'enciende la linterna'",
     ]
     if es_creador:
-        lineas.append("• Creador VIP: 'generar licencia [ID] [plan]', 'ingresos licencias', 'estado ia', 'ver log errores'")
+        lineas.append("• Creador VIP: 'estado ia', 'reentrenar ia', 'ver log errores', 'limpiar log errores'")
     return "\n".join(lineas)
+
 def cargar_modelo(forzar_reentrenar=False):
     global _MODELO_CACHE
     if forzar_reentrenar:
@@ -147,17 +112,16 @@ def predecir_intencion(texto):
         registrar_error_silencioso("RED_NEURONAL:predecir_intencion", e)
         return "desconocida", 0.0
 
-
 def _enrutar_por_intencion(intencion, confianza, texto_usuario, perfil=None):
     if confianza < 0.55:
         return None
     intent = intencion.lower()
-    if any(k in intent for k in ("corporativo", "cotizacion", "nomina", "tarjeta")):
-        return procesar_corporativo_pro("comandos corporativo", perfil)
-    if any(k in intent for k in ("negocio", "venta", "gasto", "caja")):
-        return procesar_negocios(texto_usuario)
-    if any(k in intent for k in ("seguridad", "virus", "escudo")):
-        return procesar_antivirus(texto_usuario)
+    if "orion" in intent:
+        return consultar_red_orion(texto_usuario)
+    if "aether" in intent:
+        return consultar_red_aether(texto_usuario)
+    if "companera" in intent or "liria" in intent:
+        return consultar_red_companera(texto_usuario)
     return None
 
 
@@ -169,6 +133,7 @@ def _telemetria_motor_ia():
         f"• Consultas en Caché Rápido: [b]{len(_CACHE_RESPUESTAS)}[/b]\n"
         f"• ID Dispositivo: [b]{obtener_id_dispositivo()}[/b]"
     )
+
 def _responder_comando_unico(texto_usuario, historial_chat="", perfil=None):
     txt_raw = str(texto_usuario or "").strip()
     if not txt_raw:
@@ -176,7 +141,6 @@ def _responder_comando_unico(texto_usuario, historial_chat="", perfil=None):
 
     txt_limpio = _limpiar_entrada_voz(txt_raw)
     low_in = txt_limpio.lower()
-    id_dev = obtener_id_dispositivo()
     es_creador = bool(isinstance(perfil, dict) and perfil.get("creador")) and not es_trabajador_cobro()
 
     # Caché rápido de 15s con limpieza automática de expirados
@@ -189,7 +153,7 @@ def _responder_comando_unico(texto_usuario, historial_chat="", perfil=None):
         del _CACHE_RESPUESTAS[clave_cache]
 
     def _retornar_cacheado(respuesta, guardar=True):
-        if guardar and isinstance(respuesta, str) and not respuesta.startswith(("IMG_", "RECIBO_")):
+        if guardar and isinstance(respuesta, str):
             expiradas = [k for k, (t_item, _) in _CACHE_RESPUESTAS.items() if time.time() - t_item >= 15.0]
             for k in expiradas:
                 _CACHE_RESPUESTAS.pop(k, None)
@@ -204,7 +168,7 @@ def _responder_comando_unico(texto_usuario, historial_chat="", perfil=None):
     if low_in in ("estado ia", "salud ia", "telemetria ia", "telemetría ia"):
         return _telemetria_motor_ia()
 
-    # 0. Comandos secretos de auditoría y mantenimiento del Creador
+    # Comandos de auditoría y mantenimiento del Creador
     if low_in in ("ver log errores", "ver errores internos", "diagnostico ia"):
         if not es_creador:
             return "ACCESO DENEGADO: Diagnóstico interno exclusivo del Creador."
@@ -224,7 +188,7 @@ def _responder_comando_unico(texto_usuario, historial_chat="", perfil=None):
             registrar_error_silencioso("REENTRENAR_IA", e)
             return f"No se pudo reentrenar el modelo: {e}"
 
-    # 1. Licencias, ID y claves pegadas directamente en el chat
+    # Licencias y claves pegadas directamente en el chat
     try:
         r_lic = procesar_licencias(txt_limpio)
         if r_lic:
@@ -232,61 +196,17 @@ def _responder_comando_unico(texto_usuario, historial_chat="", perfil=None):
     except Exception as e:
         registrar_error_silencioso("procesar_licencias", e)
 
-    # 2. Tasa BCV oficial directa y conversión rápida USD/Bs.
-    frases_dolar = (
-        "tasa bcv", "precio dolar", "precio del dolar",
-        "cuanto esta el dolar", "cuanto amanecio el dolar",
-        "amanecio el dolar", "valor del dolar", "dolar hoy", "dolar bcv",
-    )
-    es_conversion = any(u in low_in for u in ("a bolivares", "en bolivares", "a bs", "en bs", "a dolares", "en dolares"))
-    if any(p in low_in for p in frases_dolar) and not es_conversion:
-        try:
-            from datos_pago import obtener_tasa_bcv_segura
-            tasa = obtener_tasa_bcv_segura()
-            resp_bcv = f"TASA OFICIAL BCV HOY: {tasa:,.2f} Bs. por $1 USD." if tasa > 0 else "Sin conexión BCV ahora mismo."
-            return _retornar_cacheado(resp_bcv)
-        except Exception as e:
-            registrar_error_silencioso("TASA_BCV", e)
-            return "No pude consultar la tasa BCV ahora mismo."
-    if "estado biometria" in low_in or "estado doble biometria" in low_in:
-        return estado_doble_biometria()
-
     if any(p in low_in for p in ("enciende la linterna", "encender linterna", "prende la linterna")):
         return linterna_android(True)
     if any(p in low_in for p in ("apaga la linterna", "apagar linterna")):
         return linterna_android(False)
-
-    # 3. Enrutamiento directo por comandos especialistas activos
-    modulos = [
-        ("guardian_cliente", lambda t: procesar_guardian_cliente(t)),
-        ("antivirus_supremo", lambda t: procesar_antivirus(t)),
-        ("perfiles_trabajo", lambda t: procesar_perfiles_trabajo(t, id_dev)),
-        ("pases_promo", lambda t: procesar_comandos_promo(t, id_dev)),
-        ("liria_corporativo_pro", lambda t: procesar_corporativo_pro(t, perfil)),
-        ("liria_negocios", lambda t: procesar_negocios(t)),
-        ("liria_utilidades_pro", lambda t: procesar_utilidades_pro(t)),
-        ("escudo_10000x", lambda t: ejecutar_poderes_dinamicos(t, perfil)),
-        ("liria_comandos", lambda t: ejecutar_accion(t, historial_chat)),
-    ]
-
-    for nombre_mod, modulo in modulos:
-        try:
-            res = modulo(txt_limpio)
-            if res:
-                return res
-        except Exception as e:
-            registrar_error_silencioso(nombre_mod, e)
-
-    r_conv_bcv = _conversion_rapida_bcv(low_in)
-    if r_conv_bcv:
-        return _retornar_cacheado(r_conv_bcv)
 
     if low_in.startswith(("abre ", "abrir ", "inicia ", "ejecuta ")):
         res_app = abrir_app_android(low_in)
         if res_app:
             return res_app
 
-    # 4. Redes compañeras (Orion, Aether, Liria) antes de respuestas genéricas
+    # Redes compañeras (Orion, Aether, Liria)
     for nombre_red, red in (
         ("red_companero_orion", consultar_red_orion),
         ("red_companera_aether", consultar_red_aether),
@@ -299,7 +219,7 @@ def _responder_comando_unico(texto_usuario, historial_chat="", perfil=None):
         except Exception as e:
             registrar_error_silencioso(nombre_red, e)
 
-    # 5. Enrutamiento neuronal si el usuario escribió en lenguaje natural
+    # Enrutamiento neuronal
     intencion, confianza = predecir_intencion(txt_limpio)
     r_neuronal = _enrutar_por_intencion(intencion, confianza, txt_limpio, perfil)
     if r_neuronal:
@@ -344,7 +264,6 @@ def responder_comando(texto_usuario, historial_chat="", perfil=None):
     if not txt:
         return "Dime en qué puedo ayudarte."
 
-    # Soporte de consultas dobles encadenadas por voz o texto ("tasa bcv y dime qué hora es")
     if len(txt) <= 180:
         m_doble = re.split(
             r"\s+(?:y\s+dime|y\s+también|y\s+tambien|además\s+dime|ademas\s+dime)\s+",
@@ -355,7 +274,7 @@ def responder_comando(texto_usuario, historial_chat="", perfil=None):
         if len(m_doble) == 2 and len(m_doble[0].strip()) >= 4 and len(m_doble[1].strip()) >= 4:
             r1 = _responder_comando_unico(m_doble[0], historial_chat, perfil)
             r2 = _responder_comando_unico(m_doble[1], historial_chat, perfil)
-            if not str(r1).startswith(("IMG_", "RECIBO_")) and not str(r2).startswith(("IMG_", "RECIBO_")):
-                return f"{r1}\n\n{r2}"
+            return f"{r1}\n\n{r2}"
 
     return _responder_comando_unico(txt, historial_chat, perfil)
+

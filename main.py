@@ -1,4 +1,4 @@
-import os, re, json, threading, urllib.parse, webbrowser
+import os, re, json, threading, urllib.parse, webbrowser, traceback
 from kivy.app import App
 from kivy.uix.boxlayout import BoxLayout
 from kivy.uix.gridlayout import GridLayout
@@ -13,27 +13,6 @@ from kivy.clock import Clock
 from kivy.metrics import dp
 from kivy.utils import platform
 
-from permisos_android import solicitar_permisos_liria
-from respaldo_usuario import crear_respaldo_liria
-from boveda_cripto import activar_watchdog_global
-from centinela_supremo import defensa_suprema_arranque, activar_pantalla_antiespia
-from fortaleza_liria import verificar_integridad_nucleo, mantenimiento_preventivo
-from antivirus_supremo import barrer_todos_los_plugins
-from guardian_cliente import proteger_datos_negocio_cliente
-from escudo_10000x import sanear_proyecto_completo
-from pantalla_acceso import PantallaAccesoLiria
-from ui_botones import BotonPro
-from interfaz_pro_ui import mostrar_bienvenida_personalizada, crear_barra_navegacion_inferior
-from fabrica_apps_creador import abrir_panel_creador_supremo
-from doble_biometria_creador import abrir_asistente_doble_biometria
-from negocio_ui_rapida import obtener_barra_resumen_vivo, abrir_centro_tactil_negocio
-from catalogo_poderes import PODERES_CATEGORIAS
-from asistente_ia import responder_comando
-from android_nativo import hablar_android, escuchar_voz_android, compartir_archivo_android
-from licencias import verificar_licencia, usos_gratis_restantes, registrar_uso_gratis, activar_con_clave, detalle_licencia_actual
-from datos_pago import PAGO_DATA, obtener_texto_pago_completo, obtener_texto_copiar_pago
-from conciencia_viva import obtener_pulso_vital
-
 Window.clearcolor = (0.04, 0.06, 0.11, 1)
 
 def _forzar_vertical_android():
@@ -46,98 +25,146 @@ def _forzar_vertical_android():
         except Exception:
             pass
 
-_forzar_vertical_android()
-
 class LiriaApp(App):
     def build(self):
         _forzar_vertical_android()
-        activar_watchdog_global()
-        sanear_proyecto_completo()
-        barrer_todos_los_plugins()
-        proteger_datos_negocio_cliente()
-        mantenimiento_preventivo()
-        ok_def, msg_def = defensa_suprema_arranque()
-        ok_nuc, msg_nuc = verificar_integridad_nucleo()
-        if not ok_def or not ok_nuc:
-            box_err = BoxLayout(orientation="vertical", padding=dp(20))
-            box_err.add_widget(Label(text=f"BLOQUEO DE SEGURIDAD:\n{msg_def}\n{msg_nuc}", color=(1, 0.3, 0.3, 1), halign="center"))
-            return box_err
-
         self.title = "Liria AI 1000x PRO"
         self.voz_activa = False
         self.historial = ""
         self.perfil_activo = {"nombre": "Socio", "negocio": "Liria AI", "creador": False}
         self.raiz = BoxLayout(orientation="vertical")
-        self.raiz.add_widget(PantallaAccesoLiria(on_login_ok=self.iniciar_espacio_principal))
+
+        try:
+            from pantalla_acceso import PantallaAccesoLiria
+            self.raiz.add_widget(PantallaAccesoLiria(on_login_ok=self.iniciar_espacio_principal))
+        except Exception:
+            self.raiz.add_widget(self._crear_pantalla_error("Error al cargar PantallaAccesoLiria", traceback.format_exc()))
+
         return self.raiz
 
+    def _crear_pantalla_error(self, titulo, detalle):
+        sc = ScrollView()
+        box = BoxLayout(orientation="vertical", padding=dp(16), size_hint_y=None)
+        box.bind(minimum_height=box.setter("height"))
+        lbl_t = Label(text=f"[b][color=#ff4444]{titulo}[/color][/b]", markup=True, size_hint_y=None, height=dp(40))
+        lbl_d = Label(text=detalle, color=(1, 0.85, 0.85, 1), font_size="11sp", size_hint_y=None, halign="left", valign="top")
+        lbl_d.bind(width=lambda inst, w: setattr(inst, "text_size", (w - dp(20), None)))
+        lbl_d.bind(texture_size=lambda inst, ts: setattr(inst, "height", ts[1] + dp(20)))
+        box.add_widget(lbl_t)
+        box.add_widget(lbl_d)
+        sc.add_widget(box)
+        return sc
+
     def on_start(self):
-        solicitar_permisos_liria()
+        Clock.schedule_once(self._inicializar_servicios_seguros, 0.5)
+
+    def _inicializar_servicios_seguros(self, dt):
+        try:
+            from permisos_android import solicitar_permisos_liria
+            solicitar_permisos_liria()
+        except Exception:
+            pass
+
+        if platform != "android":
+            try:
+                from boveda_cripto import activar_watchdog_global
+                from escudo_10000x import sanear_proyecto_completo
+                from antivirus_supremo import barrer_todos_los_plugins
+                activar_watchdog_global()
+                sanear_proyecto_completo()
+                barrer_todos_los_plugins()
+            except Exception:
+                pass
 
     def on_resume(self):
         _forzar_vertical_android()
         return True
-
     def iniciar_espacio_principal(self, perfil):
-        self.perfil_activo = perfil
-        self.raiz.clear_widgets()
-        activar_pantalla_antiespia()
+        try:
+            self.perfil_activo = perfil
+            self.raiz.clear_widgets()
 
-        cont = BoxLayout(orientation="vertical", padding=dp(8), spacing=dp(6))
-        top = BoxLayout(orientation="horizontal", size_hint_y=None, height=dp(44), spacing=dp(4))
-        self.lbl_estado = Label(text=f"[b][color=#00f0ff]Liria AI PRO[/color][/b] • {perfil.get('nombre', 'Socio')}", markup=True, font_size="13sp", halign="left")
-        top.add_widget(self.lbl_estado)
+            from ui_botones import BotonPro
+            from interfaz_pro_ui import mostrar_bienvenida_personalizada, crear_barra_navegacion_inferior
+            from fabrica_apps_creador import abrir_panel_creador_supremo
+            from negocio_ui_rapida import obtener_barra_resumen_vivo, abrir_centro_tactil_negocio
+            from android_nativo import escuchar_voz_android
+            from conciencia_viva import obtener_pulso_vital
 
-        b_neg = BotonPro(text="Caja", bg_color=(0.06, 0.72, 0.50, 1), size_hint_x=0.22, font_size="12sp")
-        b_neg.bind(on_press=lambda *a: abrir_centro_tactil_negocio(self.accion_rapida, self.refrescar_barra))
-        b_pod = BotonPro(text="Poderes", bg_color=(0.35, 0.22, 0.72, 1), size_hint_x=0.25, font_size="12sp")
-        b_pod.bind(on_press=lambda *a: self.abrir_menu_poderes())
-        b_pro = BotonPro(text="PRO", bg_color=(0.85, 0.55, 0.10, 1), size_hint_x=0.18, font_size="12sp")
-        b_pro.bind(on_press=lambda *a: self.abrir_modal_licencia())
-        top.add_widget(b_neg); top.add_widget(b_pod); top.add_widget(b_pro)
+            self._obtener_barra_resumen_vivo = obtener_barra_resumen_vivo
+            self._obtener_pulso_vital = obtener_pulso_vital
 
-        if perfil.get("creador"):
-            b_cr = BotonPro(text="Creador", bg_color=(0.55, 0.18, 0.85, 1), size_hint_x=0.24, font_size="12sp")
-            b_cr.bind(on_press=lambda *a: abrir_panel_creador_supremo(self))
-            top.add_widget(b_cr)
-        cont.add_widget(top)
+            try:
+                from centinela_supremo import activar_pantalla_antiespia
+                activar_pantalla_antiespia()
+            except Exception:
+                pass
 
-        self.lbl_barra_vivo = Label(text=obtener_barra_resumen_vivo(), markup=True, size_hint_y=None, height=dp(24), font_size="12sp")
-        cont.add_widget(self.lbl_barra_vivo)
+            cont = BoxLayout(orientation="vertical", padding=dp(8), spacing=dp(6))
+            top = BoxLayout(orientation="horizontal", size_hint_y=None, height=dp(44), spacing=dp(4))
+            self.lbl_estado = Label(text=f"[b][color=#00f0ff]Liria AI PRO[/color][/b] • {perfil.get('nombre', 'Socio')}", markup=True, font_size="13sp", halign="left")
+            top.add_widget(self.lbl_estado)
 
-        self.scroll = ScrollView(size_hint=(1, 1))
-        self.chat_box = BoxLayout(orientation="vertical", size_hint_y=None, spacing=dp(8), padding=dp(6))
-        self.chat_box.bind(minimum_height=self.chat_box.setter("height"))
-        self.scroll.add_widget(self.chat_box)
-        cont.add_widget(self.scroll)
+            b_neg = BotonPro(text="Caja", bg_color=(0.06, 0.72, 0.50, 1), size_hint_x=0.22, font_size="12sp")
+            b_neg.bind(on_press=lambda *a: abrir_centro_tactil_negocio(self.accion_rapida, self.refrescar_barra))
+            b_pod = BotonPro(text="Poderes", bg_color=(0.35, 0.22, 0.72, 1), size_hint_x=0.25, font_size="12sp")
+            b_pod.bind(on_press=lambda *a: self.abrir_menu_poderes())
+            b_pro = BotonPro(text="PRO", bg_color=(0.85, 0.55, 0.10, 1), size_hint_x=0.18, font_size="12sp")
+            b_pro.bind(on_press=lambda *a: self.abrir_modal_licencia())
+            top.add_widget(b_neg); top.add_widget(b_pod); top.add_widget(b_pro)
 
-        fila_in = BoxLayout(orientation="horizontal", size_hint_y=None, height=dp(46), spacing=dp(6))
-        self.entrada = TextInput(hint_text="Escribe o habla con Liria...", multiline=False, font_size="14sp")
-        self.entrada.bind(on_text_validate=self.enviar_mensaje)
-        b_voz = BotonPro(text="Voz", bg_color=(0.15, 0.45, 0.78, 1), size_hint_x=0.18, font_size="12sp")
-        b_voz.bind(on_press=lambda *a: escuchar_voz_android(self.accion_rapida))
-        b_env = BotonPro(text="Enviar", bg_color=(0.06, 0.72, 0.50, 1), size_hint_x=0.22, font_size="12sp")
-        b_env.bind(on_press=self.enviar_mensaje)
-        fila_in.add_widget(self.entrada); fila_in.add_widget(b_voz); fila_in.add_widget(b_env)
-        cont.add_widget(fila_in)
+            if perfil.get("creador"):
+                b_cr = BotonPro(text="Creador", bg_color=(0.55, 0.18, 0.85, 1), size_hint_x=0.24, font_size="12sp")
+                b_cr.bind(on_press=lambda *a: abrir_panel_creador_supremo(self))
+                top.add_widget(b_cr)
+            cont.add_widget(top)
 
-        cont.add_widget(crear_barra_navegacion_inferior(self))
-        self.raiz.add_widget(cont)
+            self.lbl_barra_vivo = Label(text=obtener_barra_resumen_vivo(), markup=True, size_hint_y=None, height=dp(24), font_size="12sp")
+            cont.add_widget(self.lbl_barra_vivo)
 
-        self.agregar_chat("Liria AI", f"¡Hola {perfil.get('nombre', 'Socio')}! Estoy lista para ayudarte con tu negocio, arte o seguridad.")
-        if not perfil.get("creador"):
-            Clock.schedule_once(lambda dt: mostrar_bienvenida_personalizada(self), 0.6)
-        Clock.schedule_interval(self._pulso_background, 60)
+            self.scroll = ScrollView(size_hint=(1, 1))
+            self.chat_box = BoxLayout(orientation="vertical", size_hint_y=None, spacing=dp(8), padding=dp(6))
+            self.chat_box.bind(minimum_height=self.chat_box.setter("height"))
+            self.scroll.add_widget(self.chat_box)
+            cont.add_widget(self.scroll)
+
+            fila_in = BoxLayout(orientation="horizontal", size_hint_y=None, height=dp(46), spacing=dp(6))
+            self.entrada = TextInput(hint_text="Escribe o habla con Liria...", multiline=False, font_size="14sp")
+            self.entrada.bind(on_text_validate=self.enviar_mensaje)
+            b_voz = BotonPro(text="Voz", bg_color=(0.15, 0.45, 0.78, 1), size_hint_x=0.18, font_size="12sp")
+            b_voz.bind(on_press=lambda *a: escuchar_voz_android(self.accion_rapida))
+            b_env = BotonPro(text="Enviar", bg_color=(0.06, 0.72, 0.50, 1), size_hint_x=0.22, font_size="12sp")
+            b_env.bind(on_press=self.enviar_mensaje)
+            fila_in.add_widget(self.entrada); fila_in.add_widget(b_voz); fila_in.add_widget(b_env)
+            cont.add_widget(fila_in)
+
+            cont.add_widget(crear_barra_navegacion_inferior(self))
+            self.raiz.add_widget(cont)
+
+            self.agregar_chat("Liria AI", f"¡Hola {perfil.get('nombre', 'Socio')}! Estoy lista para ayudarte con tu negocio, arte o seguridad.")
+            if not perfil.get("creador"):
+                Clock.schedule_once(lambda dt: mostrar_bienvenida_personalizada(self), 0.6)
+            Clock.schedule_interval(self._pulso_background, 60)
+
+        except Exception:
+            self.raiz.clear_widgets()
+            self.raiz.add_widget(self._crear_pantalla_error("Error en espacio principal", traceback.format_exc()))
 
     def refrescar_barra(self):
-        if hasattr(self, "lbl_barra_vivo"):
-            self.lbl_barra_vivo.text = obtener_barra_resumen_vivo()
+        if hasattr(self, "lbl_barra_vivo") and hasattr(self, "_obtener_barra_resumen_vivo"):
+            self.lbl_barra_vivo.text = self._obtener_barra_resumen_vivo()
 
     def _pulso_background(self, dt):
-        msg, _ = obtener_pulso_vital(self.perfil_activo)
-        if msg:
-            self.agregar_chat("Liria AI", msg)
+        try:
+            msg, _ = self._obtener_pulso_vital(self.perfil_activo)
+            if msg:
+                self.agregar_chat("Liria AI", msg)
+        except Exception:
+            pass
     def agregar_chat(self, emisor, texto):
+        from ui_botones import BotonPro
+        from android_nativo import compartir_archivo_android
+
         if texto == "__LIMPIAR__":
             self.chat_box.clear_widgets()
             return
@@ -175,10 +202,12 @@ class LiriaApp(App):
         self.agregar_chat("Tú", txt)
 
         if txt.lower() in ("respaldo", "crear respaldo", "guardar respaldo", "guardar memoria"):
+            from respaldo_usuario import crear_respaldo_liria
             _, msg_resp = crear_respaldo_liria()
             self.agregar_chat("Liria AI", msg_resp)
             return
 
+        from licencias import verificar_licencia, usos_gratis_restantes, registrar_uso_gratis
         activa, _ = verificar_licencia()
         if not activa and not self.perfil_activo.get("creador"):
             rest = usos_gratis_restantes()
@@ -189,7 +218,11 @@ class LiriaApp(App):
             registrar_uso_gratis()
 
         def _procesar():
-            resp = responder_comando(txt, self.historial, self.perfil_activo)
+            try:
+                from asistente_ia import responder_comando
+                resp = responder_comando(txt, self.historial, self.perfil_activo)
+            except Exception as e:
+                resp = f"⚠️ Error en núcleo IA: {e}"
             self.historial = (self.historial + f"\nU:{txt}\nL:{resp}")[-1200:]
             Clock.schedule_once(lambda dt: self._mostrar_respuesta(resp), 0)
 
@@ -199,9 +232,12 @@ class LiriaApp(App):
         self.agregar_chat("Liria AI", resp)
         self.refrescar_barra()
         if self.voz_activa:
+            from android_nativo import hablar_android
             hablar_android(resp[:220])
 
     def abrir_menu_poderes(self):
+        from ui_botones import BotonPro
+        from catalogo_poderes import PODERES_CATEGORIAS
         box = BoxLayout(orientation="vertical", padding=dp(8), spacing=dp(6))
         sc = ScrollView()
         grid = GridLayout(cols=2, spacing=dp(6), size_hint_y=None)
@@ -219,6 +255,9 @@ class LiriaApp(App):
         pop.open()
 
     def abrir_modal_licencia(self):
+        from ui_botones import BotonPro
+        from licencias import activar_con_clave, detalle_licencia_actual
+        from datos_pago import PAGO_DATA, obtener_texto_pago_completo, obtener_texto_copiar_pago
         box = BoxLayout(orientation="vertical", padding=dp(12), spacing=dp(8))
         box.add_widget(Label(text=f"[b]Estado:[/b] {detalle_licencia_actual()}\n\n{obtener_texto_pago_completo()}", markup=True, font_size="12sp", halign="center"))
         inp_k = TextInput(hint_text="Pega aquí tu clave LIRIA-VIP-...", multiline=False, size_hint_y=None, height=dp(42))

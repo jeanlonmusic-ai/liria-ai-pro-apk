@@ -60,7 +60,7 @@ def verificar_cedula_creador(ruta_imagen, umbral=0.72):
     except Exception as e:
         _borrado_seguro_img(ruta_imagen)
         return False, 0.0, f"Fallo al verificar cédula: {e}"
-b.bind(on_press=lambda inst, c=cmd: (modal.dismiss(), getattr(app_instancia, "accion_rapida", lambda x: None)(c)))
+
 def estado_doble_biometria():
     tiene_rostro = os.path.exists("liria_creator_face.npz")
     tiene_cedula = os.path.exists(VAULT_CEDULA_FILE)

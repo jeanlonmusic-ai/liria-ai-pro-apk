@@ -14,6 +14,7 @@ from rutas_sistema import (
 _MODELO_CACHE = None
 _CACHE_RESPUESTAS = {}
 
+
 def _importar_seguro(nombre_modulo, nombre_func, fallback=None):
     try:
         mod = __import__(nombre_modulo, fromlist=[nombre_func])
@@ -22,15 +23,11 @@ def _importar_seguro(nombre_modulo, nombre_func, fallback=None):
         registrar_error_silencioso(f"IMPORT:{nombre_modulo}.{nombre_func}", e)
         return fallback if fallback is not None else (lambda *a, **kw: None)
 
-# Imports blindados (ningún módulo faltante detiene el núcleo IA)
+
+# --- IMPORTS DEL NÚCLEO, SEGURIDAD Y COMPAÑEROS ---
 registrar_cedula_creador = _importar_seguro("doble_biometria_creador", "registrar_cedula_creador")
 verificar_cedula_creador = _importar_seguro("doble_biometria_creador", "verificar_cedula_creador")
 estado_doble_biometria = _importar_seguro("doble_biometria_creador", "estado_doble_biometria", lambda: "Biometría no disponible.")
-
-construir_nueva_aplicacion = _importar_seguro("fabrica_apps_creador", "construir_nueva_aplicacion")
-crear_videojuego_aaa = _importar_seguro("fabrica_apps_creador", "crear_videojuego_aaa")
-crear_anime_top1 = _importar_seguro("fabrica_apps_creador", "crear_anime_top1")
-crear_manga_top1_liria = _importar_seguro("fabrica_apps_creador", "crear_manga_top1_liria")
 
 procesar_licencias = _importar_seguro("licencias", "procesar_licencias")
 obtener_id_dispositivo = _importar_seguro("licencias", "obtener_id_dispositivo", lambda: "ANDROID_DEV")
@@ -39,25 +36,10 @@ procesar_perfiles_trabajo = _importar_seguro("perfiles_trabajo", "procesar_perfi
 es_trabajador_cobro = _importar_seguro("perfiles_trabajo", "es_trabajador_cobro", lambda: False)
 procesar_comandos_promo = _importar_seguro("pases_promo", "procesar_comandos_promo")
 procesar_antivirus = _importar_seguro("antivirus_supremo", "procesar_antivirus")
-registrar_evolucion_mental = _importar_seguro("liria_ambicion", "registrar_evolucion_mental")
-pensar_como_humano = _importar_seguro("cerebro_humano_liria", "pensar_como_humano")
-consultar_red_companera = _importar_seguro("red_companera_liria", "consultar_red_companera")
-consultar_red_aether = _importar_seguro("red_companera_aether", "consultar_red_aether")
-consultar_red_orion = _importar_seguro("red_orion", "consultar_red_orion")
 ejecutar_poderes_dinamicos = _importar_seguro("escudo_10000x", "ejecutar_poderes_dinamicos")
-procesar_autopromo = _importar_seguro("liria_autopromo", "procesar_autopromo")
-procesar_corporativo_pro = _importar_seguro("liria_corporativo_pro", "procesar_corporativo_pro")
-procesar_beyond_top1 = _importar_seguro("liria_beyond_top1", "procesar_beyond_top1")
-procesar_top1_pro = _importar_seguro("liria_top1_pro", "procesar_top1_pro")
-procesar_gamificacion = _importar_seguro("liria_gamificacion", "procesar_gamificacion")
-procesar_cerebro_comercial = _importar_seguro("liria_cerebro_comercial", "procesar_cerebro_comercial")
-procesar_restaurante_30x = _importar_seguro("liria_restaurante_30x", "procesar_restaurante_30x")
-procesar_empresa_30x = _importar_seguro("liria_empresa_30x", "procesar_empresa_30x")
-procesar_estudio_creador = _importar_seguro("liria_estudio_creador", "procesar_estudio_creador")
-procesar_entretenimiento = _importar_seguro("liria_entretenimiento", "procesar_entretenimiento")
-procesar_juegos_rpg = _importar_seguro("liria_juegos_rpg", "procesar_juegos_rpg")
-procesar_negocios = _importar_seguro("liria_negocios", "procesar_negocios")
-procesar_utilidades_pro = _importar_seguro("liria_utilidades_pro", "procesar_utilidades_pro")
+
+# Cerebro y Red Neuronal
+pensar_como_humano = _importar_seguro("cerebro_humano_liria", "pensar_como_humano")
 conversar_local = _importar_seguro("liria_charla_local", "conversar_local", lambda t: f"¡Aquí estoy! Procesando: {t}")
 humanizar_respuesta = _importar_seguro("personalidad_humana", "humanizar_respuesta", lambda r, t="": r)
 ejecutar_autodesarrollo = _importar_seguro("autodesarrollo", "ejecutar_autodesarrollo", lambda: "Módulo de autodesarrollo listo.")
@@ -67,17 +49,26 @@ ejecutar_accion = _importar_seguro("liria_comandos", "ejecutar_accion")
 buscar_en_google = _importar_seguro("buscador_google", "buscar_en_google")
 entrenar = _importar_seguro("entrenar_asistente", "entrenar")
 tokenizar = _importar_seguro("entrenar_asistente", "tokenizar", lambda t: t.lower().split())
-procesar_anime_studio_50x = _importar_seguro("liria_anime_studio_50x", "procesar_anime_studio_50x")
-procesar_voces_anime = _importar_seguro("liria_voces_anime", "procesar_voces_anime")
-procesar_mangaka_memoria = _importar_seguro("liria_mangaka_memoria", "procesar_mangaka_memoria")
+
+# Compañeros de Red (Liria, Aether, Orion + Iris listo para conectar)
+consultar_red_companera = _importar_seguro("red_companera_liria", "consultar_red_companera")
+consultar_red_aether = _importar_seguro("red_companera_aether", "consultar_red_aether")
+consultar_red_orion = _importar_seguro("red_companero_orion", "consultar_red_orion")
+
+# Negocio y Utilidades Base
+procesar_corporativo_pro = _importar_seguro("liria_corporativo_pro", "procesar_corporativo_pro")
+procesar_negocios = _importar_seguro("liria_negocios", "procesar_negocios")
+procesar_utilidades_pro = _importar_seguro("liria_utilidades_pro", "procesar_utilidades_pro")
+
+# Android Nativo
 abrir_app_android = _importar_seguro("android_nativo", "abrir_app_android")
 linterna_android = _importar_seguro("android_nativo", "linterna_android")
-
 def _limpiar_entrada_voz(texto):
     t = str(texto or "").strip()
     t = re.sub(r"^(?:oye\s+liria|hola\s+liria|liria)[,:\s]+", "", t, flags=re.IGNORECASE).strip()
     t = re.sub(r"^(?:por\s+favor|dime|puedes\s+decirme|necesito\s+que)\s+", "", t, flags=re.IGNORECASE).strip()
     return t or str(texto or "").strip()
+
 
 def _conversion_rapida_bcv(low_in):
     m_usd_bs = re.search(r"(\d+(?:[.,]\d+)?)\s*(?:\$|usd|dolares|dólares)\s+(?:a|en)\s+(?:bs|bolivares|bolívares)", low_in)
@@ -97,21 +88,18 @@ def _conversion_rapida_bcv(low_in):
     except Exception:
         return None
 
+
 def _ayuda_segun_perfil(perfil):
-    rol = str((perfil or {}).get("rol", "Comercio")).lower()
     es_creador = bool((perfil or {}).get("creador")) and not es_trabajador_cobro()
     lineas = [
         "[b][color=#00f0ff]COMANDOS RÁPIDOS DE LIRIA AI 2.0:[/color][/b]",
         "• Finanzas VE: 'tasa bcv', '35$ a bs', 'iva de 120', '15% de 300', 'ganancia 30% sobre 50'",
-        "• Arte y Estudio: 'crear manga', 'crear anime', 'crea una portada de [título]'",
+        "• Compañeros IA: habla con Liria, Aether, Orion o Iris",
         "• Utilidades: 'que hora es', 'genera contraseña', 'validar rif J-12345678-9'",
+        "• Negocio: 'crea cotizacion para Cliente por 50$ de Servicio', 'corte de caja'",
     ]
-    if "comida" in rol:
-        lineas.append("• Restaurante: 'ver menu', 'mesas activas', 'corte de caja'")
-    else:
-        lineas.append("• Negocio: 'crea cotizacion para Cliente por 50$ de Servicio', 'corte de caja'")
     if es_creador:
-        lineas.append("• Creador VIP: 'generar licencia [ID] [plan]', 'ingresos licencias', 'estado ia'")
+        lineas.append("• Creador VIP: 'generar licencia [ID] [plan]', 'ingresos licencias', 'estado ia', 'ver log errores'")
     return "\n".join(lineas)
 def cargar_modelo(forzar_reentrenar=False):
     global _MODELO_CACHE
@@ -143,6 +131,7 @@ def cargar_modelo(forzar_reentrenar=False):
     )
     return _MODELO_CACHE
 
+
 def predecir_intencion(texto):
     try:
         W1, b1, W2, b2, vocabulario, intenciones = cargar_modelo()
@@ -158,27 +147,19 @@ def predecir_intencion(texto):
         registrar_error_silencioso("RED_NEURONAL:predecir_intencion", e)
         return "desconocida", 0.0
 
+
 def _enrutar_por_intencion(intencion, confianza, texto_usuario, perfil=None):
     if confianza < 0.55:
         return None
     intent = intencion.lower()
     if any(k in intent for k in ("corporativo", "cotizacion", "nomina", "tarjeta")):
         return procesar_corporativo_pro("comandos corporativo", perfil)
-    if any(k in intent for k in ("manga", "comic", "dibujo", "arte")):
-        return procesar_mangaka_memoria(texto_usuario) or procesar_anime_studio_50x(texto_usuario)
-    if any(k in intent for k in ("anime", "voz", "personaje")):
-        return procesar_anime_studio_50x(texto_usuario) or procesar_voces_anime(texto_usuario)
     if any(k in intent for k in ("negocio", "venta", "gasto", "caja")):
         return procesar_negocios(texto_usuario)
-    if any(k in intent for k in ("restaurante", "menu", "comida")):
-        return procesar_restaurante_30x(texto_usuario)
-    if any(k in intent for k in ("juego", "rpg", "aventura")):
-        return procesar_juegos_rpg(texto_usuario)
-    if any(k in intent for k in ("musica", "melodia", "entretenimiento")):
-        return procesar_entretenimiento(texto_usuario)
     if any(k in intent for k in ("seguridad", "virus", "escudo")):
         return procesar_antivirus(texto_usuario)
     return None
+
 
 def _telemetria_motor_ia():
     estado_red = "Cargada en RAM" if _MODELO_CACHE is not None else "En espera (carga bajo demanda)"
@@ -267,7 +248,6 @@ def _responder_comando_unico(texto_usuario, historial_chat="", perfil=None):
         except Exception as e:
             registrar_error_silencioso("TASA_BCV", e)
             return "No pude consultar la tasa BCV ahora mismo."
-
     if "estado biometria" in low_in or "estado doble biometria" in low_in:
         return estado_doble_biometria()
 
@@ -276,36 +256,16 @@ def _responder_comando_unico(texto_usuario, historial_chat="", perfil=None):
     if any(p in low_in for p in ("apaga la linterna", "apagar linterna")):
         return linterna_android(False)
 
-    try:
-        r_ego = registrar_evolucion_mental(txt_limpio)
-        if r_ego:
-            return r_ego
-    except Exception as e:
-        registrar_error_silencioso("liria_ambicion", e)
-
-    # 3. Enrutamiento directo por comandos especialistas
+    # 3. Enrutamiento directo por comandos especialistas activos
     modulos = [
         ("guardian_cliente", lambda t: procesar_guardian_cliente(t)),
         ("antivirus_supremo", lambda t: procesar_antivirus(t)),
         ("perfiles_trabajo", lambda t: procesar_perfiles_trabajo(t, id_dev)),
         ("pases_promo", lambda t: procesar_comandos_promo(t, id_dev)),
-        ("liria_voces_anime", lambda t: procesar_voces_anime(t)),
-        ("liria_anime_studio_50x", lambda t: procesar_anime_studio_50x(t)),
-        ("liria_mangaka_memoria", lambda t: procesar_mangaka_memoria(t)),
         ("liria_corporativo_pro", lambda t: procesar_corporativo_pro(t, perfil)),
-        ("liria_beyond_top1", lambda t: procesar_beyond_top1(t)),
-        ("liria_top1_pro", lambda t: procesar_top1_pro(t)),
-        ("liria_gamificacion", lambda t: procesar_gamificacion(t)),
-        ("liria_cerebro_comercial", lambda t: procesar_cerebro_comercial(t)),
-        ("liria_restaurante_30x", lambda t: procesar_restaurante_30x(t)),
-        ("liria_empresa_30x", lambda t: procesar_empresa_30x(t)),
-        ("liria_estudio_creador", lambda t: procesar_estudio_creador(t)),
-        ("liria_entretenimiento", lambda t: procesar_entretenimiento(t)),
-        ("liria_juegos_rpg", lambda t: procesar_juegos_rpg(t)),
         ("liria_negocios", lambda t: procesar_negocios(t)),
         ("liria_utilidades_pro", lambda t: procesar_utilidades_pro(t)),
         ("escudo_10000x", lambda t: ejecutar_poderes_dinamicos(t, perfil)),
-        ("liria_autopromo", lambda t: procesar_autopromo(t)),
         ("liria_comandos", lambda t: ejecutar_accion(t, historial_chat)),
     ]
 
@@ -328,7 +288,7 @@ def _responder_comando_unico(texto_usuario, historial_chat="", perfil=None):
 
     # 4. Redes compañeras (Orion, Aether, Liria) antes de respuestas genéricas
     for nombre_red, red in (
-        ("red_orion", consultar_red_orion),
+        ("red_companero_orion", consultar_red_orion),
         ("red_companera_aether", consultar_red_aether),
         ("red_companera_liria", consultar_red_companera),
     ):
@@ -377,6 +337,7 @@ def _responder_comando_unico(texto_usuario, historial_chat="", perfil=None):
         registrar_error_silencioso("cerebro_humano_liria", e)
 
     return humanizar_respuesta(conversar_local(txt_limpio), txt_limpio)
+
 
 def responder_comando(texto_usuario, historial_chat="", perfil=None):
     txt = str(texto_usuario or "").strip()

@@ -3,27 +3,50 @@ from kivy.uix.boxlayout import BoxLayout
 from kivy.uix.label import Label
 from kivy.uix.textinput import TextInput
 from kivy.graphics import Color, RoundedRectangle
+from kivy.utils import platform
 from ui_botones import BotonPro
 from licencias import verificar_licencia, generar_clave_para_cliente, activar_con_clave, obtener_id_dispositivo
-from creador_vault import verificar_identidad_creador, registrar_rostro_creador, verificar_rostro_creador, _ruta_bio_activa
 
-PERFIL_FILE = "perfil_usuario_liria.json"
+def _dir_datos():
+    if platform == "android":
+        try:
+            from android.storage import app_storage_path
+            return app_storage_path()
+        except Exception:
+            pass
+    return "."
+
+def _ruta_perfil():
+    return os.path.join(_dir_datos(), "perfil_usuario_liria.json")
 
 def _hpin(p):
     return hashlib.sha256(f"LP:{p.strip()}".encode()).hexdigest()[:16]
 
 def cargar_perfil():
-    if os.path.exists(PERFIL_FILE):
+    ruta = _ruta_perfil()
+    if os.path.exists(ruta):
         try:
-            return json.load(open(PERFIL_FILE, "r", encoding="utf-8"))
+            with open(ruta, "r", encoding="utf-8") as f:
+                return json.load(f)
         except Exception:
             pass
     return None
 
 def guardar_perfil(nom, neg, rol, pin, es_creador=False):
     d = {"nombre": nom.strip().title(), "negocio": neg.strip() or "Liria AI HQ", "rol": rol, "pin_hash": _hpin(pin), "creador": es_creador}
-    json.dump(d, open(PERFIL_FILE, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
+    try:
+        with open(_ruta_perfil(), "w", encoding="utf-8") as f:
+            json.dump(d, f, ensure_ascii=False, indent=2)
+    except Exception:
+        pass
     return d
+
+def _bio_disponible():
+    try:
+        from creador_vault import _ruta_bio_activa
+        return _ruta_bio_activa()
+    except Exception:
+        return False
 
 class TarjetaLogin(BoxLayout):
     def __init__(self, **kw):
@@ -54,7 +77,7 @@ class PantallaAccesoLiria(BoxLayout):
             b_ent = BotonPro(text="Entrar con PIN", bg_color=(0.06, 0.72, 0.5, 1), bold=True, size_hint_y=0.18)
             b_ent.bind(on_press=lambda *x: self.validar_pin(perfil))
             self.tarjeta.add_widget(b_ent)
-            if _ruta_bio_activa():
+            if _bio_disponible():
                 b_face = BotonPro(text="Entrar con Reconocimiento Facial", bg_color=(0.12, 0.48, 0.85, 1), bold=True, size_hint_y=0.16)
                 b_face.bind(on_press=lambda *x: self.escanear_rostro_camara(perfil, registrar=False))
                 self.tarjeta.add_widget(b_face)
@@ -71,7 +94,6 @@ class PantallaAccesoLiria(BoxLayout):
         self.lbl_msg = Label(text="", markup=True, color=(0.98, 0.45, 0.45, 1), size_hint_y=0.08, font_size="12sp")
         self.add_widget(self.tarjeta)
         self.add_widget(self.lbl_msg)
-
     def mostrar_reg(self):
         self.tarjeta.clear_widgets()
         self.tarjeta.add_widget(Label(text="[b]Crea tu Cuenta Comercial[/b]", markup=True, size_hint_y=0.14))
@@ -116,6 +138,11 @@ class PantallaAccesoLiria(BoxLayout):
             self.tarjeta.add_widget(w)
 
     def verificar_creador(self, con_rostro=False):
+        try:
+            from creador_vault import verificar_identidad_creador
+        except Exception as e:
+            self.lbl_msg.text = f"Error cargando bóveda: {e}"
+            return
         noms, apes, ced, clv = self.c_noms.text, self.c_apes.text, self.c_ced.text, self.c_clv.text
         if not verificar_identidad_creador(noms, apes, ced, clv):
             self.lbl_msg.text = "Identidad de Creador no reconocida."
@@ -131,6 +158,7 @@ class PantallaAccesoLiria(BoxLayout):
     def escanear_rostro_camara(self, perfil, registrar=False):
         try:
             from kivy.uix.camera import Camera
+            from creador_vault import registrar_rostro_creador, verificar_rostro_creador
             self.tarjeta.clear_widgets()
             titulo = "REGISTRO BIOMÉTRICO DEL CREADOR" if registrar else "ESCANEO FACIAL EN VIVO"
             self.tarjeta.add_widget(Label(text=f"[b][color=#00f0ff]{titulo}[/color][/b]\n[size=11sp]Centra tu rostro frente a la cámara frontal[/size]", markup=True, size_hint_y=0.16, halign="center"))
@@ -141,8 +169,9 @@ class PantallaAccesoLiria(BoxLayout):
             b_can = BotonPro(text="Cancelar", bg_color=(0.45, 0.45, 0.45, 1))
 
             def capturar(*a):
-                ruta_tmp = "tmp_liria/rostro_vivo.png"
-                os.makedirs("tmp_liria", exist_ok=True)
+                carpeta_tmp = os.path.join(_dir_datos(), "tmp_liria")
+                os.makedirs(carpeta_tmp, exist_ok=True)
+                ruta_tmp = os.path.join(carpeta_tmp, "rostro_vivo.png")
                 cam.export_to_png(ruta_tmp)
                 cam.play = False
                 if registrar:

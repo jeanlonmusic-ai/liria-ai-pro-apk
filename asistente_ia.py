@@ -66,6 +66,7 @@ obtener_id_dispositivo = _importar_seguro("licencias", "obtener_id_dispositivo",
 procesar_anime_studio_50x = _importar_seguro("liria_anime_studio_50x", "procesar_anime_studio_50x")
 procesar_voces_anime = _importar_seguro("liria_voces_anime", "procesar_voces_anime")
 procesar_mangaka_memoria = _importar_seguro("liria_mangaka_memoria", "procesar_mangaka_memoria")
+
 def cargar_modelo():
     global _MODELO_CACHE
     if _MODELO_CACHE is not None:
@@ -111,7 +112,6 @@ def predecir_intencion(texto):
     except Exception as e:
         registrar_error_silencioso("RED_NEURONAL:predecir_intencion", e)
         return "desconocida", 0.0
-
 def _enrutar_por_intencion(intencion, confianza, texto_usuario, perfil=None):
     if confianza < 0.65:
         return None
@@ -127,6 +127,7 @@ def _enrutar_por_intencion(intencion, confianza, texto_usuario, perfil=None):
     if any(k in intent for k in ["restaurante", "menu", "comida"]):
         return procesar_restaurante_30x(texto_usuario)
     return None
+
 def responder_comando(texto_usuario, historial_chat="", perfil=None):
     low_in = texto_usuario.strip().lower()
     id_dev = obtener_id_dispositivo()
@@ -137,7 +138,13 @@ def responder_comando(texto_usuario, historial_chat="", perfil=None):
     if low_in in ["limpiar log errores", "borrar log errores"]:
         return limpiar_log_errores()
 
-    if any(p in low_in for p in ["tasa bcv", "precio dolar", "cuanto esta el dolar", "dolar hoy"]):
+    frases_dolar = [
+        "tasa bcv", "precio dolar", "precio del dolar",
+        "cuanto esta el dolar", "cuanto amanecio el dolar",
+        "amanecio el dolar", "valor del dolar", "dolar hoy", "dolar bcv"
+    ]
+    es_conversion = any(u in low_in for u in ["a bolivares", "en bolivares", "a bs", "en bs"])
+    if any(p in low_in for p in frases_dolar) and not es_conversion:
         try:
             from datos_pago import obtener_tasa_bcv_segura
             tasa = obtener_tasa_bcv_segura()

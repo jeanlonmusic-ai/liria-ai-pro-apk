@@ -5,9 +5,11 @@ on:
     branches: [ main, master ]
   workflow_dispatch:
 
-    jobs:
-       build:
+   jobs:
+  build:
     runs-on: ubuntu-22.04
+    env:
+      PIP_NO_BUILD_ISOLATION: "1"
 
     steps:
       - name: Descargar codigo

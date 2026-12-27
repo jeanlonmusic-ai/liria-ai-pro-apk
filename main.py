@@ -7,6 +7,7 @@ from kivy.uix.textinput import TextInput
 from kivy.uix.scrollview import ScrollView
 from kivy.uix.popup import Popup
 from kivy.uix.image import Image
+from kivy.graphics import Color, RoundedRectangle, Line
 from kivy.core.window import Window
 from kivy.core.clipboard import Clipboard
 from kivy.clock import Clock
@@ -24,6 +25,22 @@ def _forzar_vertical_android():
             PythonActivity.mActivity.setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT)
         except Exception:
             pass
+
+class BurbujaChat(BoxLayout):
+    def __init__(self, bg, borde, **kwargs):
+        super().__init__(orientation="vertical", size_hint_y=None, padding=[dp(12), dp(8)], spacing=dp(6), **kwargs)
+        self.bind(minimum_height=self.setter("height"))
+        with self.canvas.before:
+            self._c_bg = Color(*bg)
+            self._rect = RoundedRectangle(pos=self.pos, size=self.size, radius=[dp(14)])
+            self._c_bd = Color(*borde[:3], 0.45)
+            self._line = Line(rounded_rectangle=(self.x, self.y, self.width, self.height, dp(14)), width=1.1)
+        self.bind(pos=self._upd, size=self._upd)
+
+    def _upd(self, *args):
+        self._rect.pos = self.pos
+        self._rect.size = self.size
+        self._line.rounded_rectangle = (self.x, self.y, self.width, self.height, dp(14))
 
 class LiriaApp(App):
     def build(self):
@@ -79,6 +96,11 @@ class LiriaApp(App):
     def on_resume(self):
         _forzar_vertical_android()
         return True
+    def alternar_voz(self, btn):
+        self.voz_activa = not self.voz_activa
+        btn.text = "Voz: ON" if self.voz_activa else "Voz: OFF"
+        btn.bg_color = (0.06, 0.72, 0.50, 1) if self.voz_activa else (0.25, 0.30, 0.42, 1)
+
     def iniciar_espacio_principal(self, perfil):
         try:
             self.perfil_activo = perfil
@@ -123,37 +145,50 @@ class LiriaApp(App):
                 pass
 
             cont = BoxLayout(orientation="vertical", padding=dp(8), spacing=dp(6))
-            top = BoxLayout(orientation="horizontal", size_hint_y=None, height=dp(44), spacing=dp(4))
-            self.lbl_estado = Label(text=f"[b][color=#00f0ff]Liria AI PRO[/color][/b] • {perfil.get('nombre', 'Socio')}", markup=True, font_size="13sp", halign="left")
+            top = BoxLayout(orientation="horizontal", size_hint_y=None, height=dp(42), spacing=dp(4))
+            self.lbl_estado = Label(text=f"[b][color=#00f0ff]Liria AI[/color][/b]\n[size=11sp][color=#94a3b8]{perfil.get('nombre', 'Socio')}[/color][/size]", markup=True, font_size="13sp", halign="left")
             top.add_widget(self.lbl_estado)
 
-            b_neg = BotonPro(text="Caja", bg_color=(0.06, 0.72, 0.50, 1), size_hint_x=0.22, font_size="12sp")
+            b_voz_sw = BotonPro(text="Voz: OFF", bg_color=(0.25, 0.30, 0.42, 1), size_hint_x=0.22, font_size="11sp")
+            b_voz_sw.bind(on_press=self.alternar_voz)
+            b_neg = BotonPro(text="Caja", bg_color=(0.06, 0.72, 0.50, 1), size_hint_x=0.20, font_size="11sp")
             b_neg.bind(on_press=lambda *a: abrir_centro_tactil_negocio(self.accion_rapida, self.refrescar_barra))
-            b_pod = BotonPro(text="Poderes", bg_color=(0.35, 0.22, 0.72, 1), size_hint_x=0.25, font_size="12sp")
+            b_pod = BotonPro(text="Poderes", bg_color=(0.35, 0.22, 0.72, 1), size_hint_x=0.23, font_size="11sp")
             b_pod.bind(on_press=lambda *a: self.abrir_menu_poderes())
-            b_pro = BotonPro(text="PRO", bg_color=(0.85, 0.55, 0.10, 1), size_hint_x=0.18, font_size="12sp")
+            b_pro = BotonPro(text="PRO", bg_color=(0.85, 0.55, 0.10, 1), size_hint_x=0.16, font_size="11sp")
             b_pro.bind(on_press=lambda *a: self.abrir_modal_licencia())
-            top.add_widget(b_neg); top.add_widget(b_pod); top.add_widget(b_pro)
+            top.add_widget(b_voz_sw); top.add_widget(b_neg); top.add_widget(b_pod); top.add_widget(b_pro)
 
             if perfil.get("creador"):
-                b_cr = BotonPro(text="Creador", bg_color=(0.55, 0.18, 0.85, 1), size_hint_x=0.24, font_size="12sp")
+                b_cr = BotonPro(text="VIP", bg_color=(0.55, 0.18, 0.85, 1), size_hint_x=0.18, font_size="11sp")
                 b_cr.bind(on_press=lambda *a: abrir_panel_creador_supremo(self))
                 top.add_widget(b_cr)
             cont.add_widget(top)
 
-            self.lbl_barra_vivo = Label(text=obtener_barra_resumen_vivo(), markup=True, size_hint_y=None, height=dp(24), font_size="12sp")
+            self.lbl_barra_vivo = Label(text=obtener_barra_resumen_vivo(), markup=True, size_hint_y=None, height=dp(22), font_size="11sp")
             cont.add_widget(self.lbl_barra_vivo)
 
             self.scroll = ScrollView(size_hint=(1, 1))
-            self.chat_box = BoxLayout(orientation="vertical", size_hint_y=None, spacing=dp(8), padding=dp(6))
+            self.chat_box = BoxLayout(orientation="vertical", size_hint_y=None, spacing=dp(8), padding=dp(4))
             self.chat_box.bind(minimum_height=self.chat_box.setter("height"))
             self.scroll.add_widget(self.chat_box)
             cont.add_widget(self.scroll)
 
             fila_in = BoxLayout(orientation="horizontal", size_hint_y=None, height=dp(46), spacing=dp(6))
-            self.entrada = TextInput(hint_text="Escribe o habla con Liria...", multiline=False, font_size="14sp")
+            self.entrada = TextInput(
+                hint_text="Escribe o habla con Liria...",
+                multiline=False,
+                font_size="14sp",
+                padding=[dp(12), dp(12), dp(12), dp(12)],
+                background_normal="",
+                background_active="",
+                background_color=(0.11, 0.16, 0.27, 1),
+                foreground_color=(0.96, 0.98, 1, 1),
+                hint_text_color=(0.55, 0.65, 0.80, 1),
+                cursor_color=(0, 0.94, 1, 1),
+            )
             self.entrada.bind(on_text_validate=self.enviar_mensaje)
-            b_voz = BotonPro(text="Voz", bg_color=(0.15, 0.45, 0.78, 1), size_hint_x=0.18, font_size="12sp")
+            b_voz = BotonPro(text="Mic", bg_color=(0.15, 0.45, 0.78, 1), size_hint_x=0.17, font_size="12sp")
             b_voz.bind(on_press=lambda *a: escuchar_voz_android(self.accion_rapida))
             b_env = BotonPro(text="Enviar", bg_color=(0.06, 0.72, 0.50, 1), size_hint_x=0.22, font_size="12sp")
             b_env.bind(on_press=self.enviar_mensaje)
@@ -198,18 +233,33 @@ class LiriaApp(App):
                     ruta_img, texto = partes[1], partes[2]
                 break
 
-        lbl = Label(text=f"[b][color=#38bdf8]{emisor}:[/color][/b] {texto}", markup=True, size_hint_y=None, halign="left", valign="top", font_size="13sp")
-        lbl.bind(width=lambda inst, w: setattr(inst, "text_size", (w - dp(12), None)))
-        lbl.bind(texture_size=lambda inst, ts: setattr(inst, "height", ts[1] + dp(10)))
-        self.chat_box.add_widget(lbl)
+        es_usuario = emisor == "Tú"
+        bg_burbuja = (0.09, 0.22, 0.30, 0.95) if es_usuario else (0.08, 0.12, 0.21, 0.96)
+        borde_burbuja = (0.06, 0.78, 0.50, 1) if es_usuario else (0.0, 0.85, 0.95, 1)
+        color_nombre = "#34d399" if es_usuario else "#38bdf8"
+
+        burbuja = BurbujaChat(bg=bg_burbuja, borde=borde_burbuja)
+        lbl = Label(
+            text=f"[b][color={color_nombre}]{emisor}[/color][/b]\n{texto}",
+            markup=True,
+            size_hint_y=None,
+            halign="left",
+            valign="top",
+            font_size="13sp",
+            color=(0.95, 0.98, 1, 1),
+        )
+        lbl.bind(width=lambda inst, w: setattr(inst, "text_size", (w - dp(4), None)))
+        lbl.bind(texture_size=lambda inst, ts: setattr(inst, "height", ts[1] + dp(4)))
+        burbuja.add_widget(lbl)
 
         if ruta_img and os.path.exists(ruta_img):
-            img_w = Image(source=ruta_img, size_hint_y=None, height=dp(260), allow_stretch=True)
-            self.chat_box.add_widget(img_w)
+            img_w = Image(source=ruta_img, size_hint_y=None, height=dp(250), allow_stretch=True)
+            burbuja.add_widget(img_w)
             b_sh = BotonPro(text="Compartir Imagen", bg_color=(0.12, 0.55, 0.85, 1), size_hint_y=None, height=dp(36), font_size="12sp")
             b_sh.bind(on_press=lambda *a, r=ruta_img: compartir_archivo_android(r))
-            self.chat_box.add_widget(b_sh)
+            burbuja.add_widget(b_sh)
 
+        self.chat_box.add_widget(burbuja)
         Clock.schedule_once(lambda dt: setattr(self.scroll, "scroll_y", 0), 0.1)
 
     def accion_rapida(self, cmd):

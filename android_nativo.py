@@ -1,10 +1,135 @@
+import re
 from kivy.utils import platform
 
+_tts_engine = None
+_tts_listo = False
+_tts_cola = []
+
+def _registrar_error_nativo(origen, err):
+    try:
+        from rutas_sistema import registrar_error_interno
+        registrar_error_interno(origen, str(err))
+    except Exception:
+        pass
+
+def _limpiar_texto_voz(texto):
+    t = str(texto or "")
+    for pref in ("IMG_MANGA::", "IMG_BIZ::", "RECIBO_PNG::"):
+        if t.startswith(pref):
+            partes = t.split("::", 2)
+            t = partes[2] if len(partes) == 3 else ""
+            break
+    t = re.sub(r"\[/?[a-zA-Z0-9=#_]+\]", "", t)
+    t = re.sub(r"https?://\S+", "", t)
+    t = re.sub(r"/sdcard/\S+|/storage/\S+", "", t)
+    t = re.sub(r"[^\w\sáéíóúÁÉÍÓÚñÑüÜ.,!?¡¿:;()-]", " ", t)
+    t = re.sub(r"\s+", " ", t).strip()
+    return t[:260]
+
+def inicializar_tts_android():
+    global _tts_engine, _tts_listo
+    if platform != "android":
+        return
+    if _tts_engine is not None:
+        return
+    try:
+        from jnius import autoclass, PythonJavaClass, java_method
+        from android.runnable import run_on_ui_thread
+
+        PythonActivity = autoclass("org.kivy.android.PythonActivity")
+        TextToSpeech = autoclass("android.speech.tts.TextToSpeech")
+        Locale = autoclass("java.util.Locale")
+
+        class TTSInitListener(PythonJavaClass):
+            __javainterfaces__ = ["android/speech/tts/TextToSpeech$OnInitListener"]
+            __javacontext__ = "app"
+
+            @java_method("(I)V")
+            def onInit(self, status):
+                global _tts_listo, _tts_engine, _tts_cola
+                if status == TextToSpeech.SUCCESS and _tts_engine is not None:
+                    try:
+                        res = _tts_engine.setLanguage(Locale("es", "VE"))
+                        if res < 0:
+                            res = _tts_engine.setLanguage(Locale("es", "ES"))
+                        if res < 0:
+                            _tts_engine.setLanguage(Locale("es", "US"))
+                        _tts_engine.setPitch(1.12)
+                        _tts_engine.setSpeechRate(1.02)
+                    except Exception as e:
+                        _registrar_error_nativo("tts_idioma", e)
+                    _tts_listo = True
+                    pendientes = list(_tts_cola)
+                    _tts_cola.clear()
+                    for msg in pendientes:
+                        _hablar_ahora(msg)
+                else:
+                    _registrar_error_nativo("tts_onInit", f"Fallo al iniciar TTS status={status}")
+
+        @run_on_ui_thread
+        def _crear_tts():
+            global _tts_engine, _tts_listener_ref
+            try:
+                _tts_listener_ref = TTSInitListener()
+                actividad = PythonActivity.mActivity
+                _tts_engine = TextToSpeech(actividad.getApplicationContext(), _tts_listener_ref)
+            except Exception as e:
+                _registrar_error_nativo("crear_tts", e)
+
+        _crear_tts()
+    except Exception as e:
+        _registrar_error_nativo("inicializar_tts_android", e)
+
+def _hablar_ahora(texto_limpio):
+    if not texto_limpio or _tts_engine is None:
+        return
+    try:
+        from jnius import autoclass
+        from android.runnable import run_on_ui_thread
+        TextToSpeech = autoclass("android.speech.tts.TextToSpeech")
+
+        @run_on_ui_thread
+        def _ejecutar_speak():
+            try:
+                _tts_engine.speak(texto_limpio, TextToSpeech.QUEUE_FLUSH, None, "liria_utterance")
+            except Exception:
+                try:
+                    _tts_engine.speak(texto_limpio, TextToSpeech.QUEUE_FLUSH, None)
+                except Exception as e2:
+                    _registrar_error_nativo("tts_speak", e2)
+
+        _ejecutar_speak()
+    except Exception as e:
+        _registrar_error_nativo("_hablar_ahora", e)
+
 def hablar_android(texto):
-    if platform == "android":
+    if platform != "android":
+        return
+    limpio = _limpiar_texto_voz(texto)
+    if not limpio:
+        return
+    try:
+        if _tts_engine is None:
+            _tts_cola.append(limpio)
+            inicializar_tts_android()
+        elif not _tts_listo:
+            _tts_cola.append(limpio)
+        else:
+            _hablar_ahora(limpio)
+    except Exception as e:
+        _registrar_error_nativo("hablar_android", e)
+
+def detener_voz_android():
+    if platform == "android" and _tts_engine is not None and _tts_listo:
         try:
-            from plyer import tts
-            tts.speak(str(texto))
+            from android.runnable import run_on_ui_thread
+            @run_on_ui_thread
+            def _stop():
+                try:
+                    _tts_engine.stop()
+                except Exception:
+                    pass
+            _stop()
         except Exception:
             pass
 
@@ -43,8 +168,8 @@ def escuchar_voz_android(callback_texto):
 
         activity.bind(on_activity_result=al_recibir_voz)
         PythonActivity.mActivity.startActivityForResult(intent, 9001)
-    except Exception:
-        pass
+    except Exception as e:
+        _registrar_error_nativo("escuchar_voz_android", e)
 
 def compartir_archivo_android(ruta_archivo):
     if platform == "android":
@@ -69,8 +194,8 @@ def compartir_archivo_android(ruta_archivo):
                 chooser = Intent.createChooser(intent, "Compartir creación de Liria AI")
                 PythonActivity.mActivity.startActivity(chooser)
                 return True
-            except Exception:
-                pass
+            except Exception as e:
+                _registrar_error_nativo("compartir_archivo_android", e)
     return False
 
 def abrir_app_android(nombre_app):
@@ -82,7 +207,8 @@ def abrir_app_android(nombre_app):
         "spotify": "com.spotify.music", "galeria": "com.google.android.apps.photos"
     }
     pkg = next((v for k, v in paquetes.items() if k in nombre_app.lower()), None)
-    if not pkg: return None
+    if not pkg:
+        return None
     if platform == "android":
         try:
             from jnius import autoclass

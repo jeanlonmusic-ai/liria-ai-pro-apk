@@ -9,7 +9,7 @@ source.exclude_patterns = fix_*.py, reparar_*.py, adaptar_*.py, solucionar_*.py,
 version = 1.0.8
 
 # Versiones fijadas y auditadas para evitar errores de compilacion en C en Android
-requirements = python3,kivy==2.2.1,numpy==v1.26.4,pillow,requests,urllib3,certifi,openssl,sqlite3,android,pyjnius,plyer,beautifulsoup4,soupsieve,attrs==23.2.0,multidict==6.0.5,yarl==1.9.4,frozenlist==1.4.1,aiosignal==1.3.1,async-timeout==4.0.3,aiohttp==3.9.5,edge-tts
+requirements = python3==3.11.11,hostpython3==3.11.11,kivy==2.2.1,numpy==v1.26.4,pillow,requests,urllib3,certifi,openssl,sqlite3,android,pyjnius,plyer,beautifulsoup4,soupsieve,attrs==23.2.0,multidict==6.0.5,yarl==1.9.4,frozenlist==1.4.1,aiosignal==1.3.1,async-timeout==4.0.3,aiohttp==3.9.5,edge-tts
 
 orientation = portrait
 services = liriaservice:servicio_liria.py

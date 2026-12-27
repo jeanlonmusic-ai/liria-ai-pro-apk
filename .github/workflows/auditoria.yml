@@ -1,0 +1,129 @@
+name: Auditoria Total del Proyecto Liria
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main, master ]
+
+jobs:
+  auditar-codigo:
+    runs-on: ubuntu-22.04
+
+    steps:
+      - name: Descargar repositorio
+        uses: actions/checkout@v5
+
+      - name: Configurar Python 3.10
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.10'
+
+      - name: Instalar herramientas de analisis
+        run: |
+          pip install ruff pyyaml
+
+      - name: Ejecutar Diagnostico Completo
+        run: |
+          python - << 'EOF'
+          import os, ast, subprocess, re, yaml
+
+          print("====================================================")
+          print("   REPORTE DE AUDITORIA AUTOMATICA - LIRIA AI")
+          print("====================================================\n")
+
+          errores_totales = 0
+
+          # 1. REVISAR SINTAXIS Y ERRORES EN ARCHIVOS PYTHON (.py)
+          print("--- 1. ANALISIS DE ARCHIVOS PYTHON (.py) ---")
+          res = subprocess.run(
+              ["ruff", "check", "--select=E9,F63,F7,F82,F401", "--output-format=concise", "."],
+              capture_output=True, text=True
+          )
+          if res.stdout.strip():
+              print("PROBLEMAS ENCONTRADOS EN PYTHON:")
+              for linea in res.stdout.strip().splitlines():
+                  print(f"  [X] {linea}")
+                  if "F821" in linea:
+                      print("      -> SOLUCION: Variable o funcion usada sin definir o sin importar.")
+                  elif "E999" in linea:
+                      print("      -> SOLUCION: Error de sintaxis (revisa comillas, paréntesis o indentacion).")
+                  elif "F401" in linea:
+                      print("      -> SUGERENCIA: Importacion sin usar (puedes borrarla para limpiar).")
+                  errores_totales += 1
+          else:
+              print("  [OK] Todos los archivos .py tienen sintaxis valida y sin variables rotas.\n")
+
+          # 2. VERIFICAR ARCHIVOS YAML (.yml)
+          print("\n--- 2. ANALISIS DE WORKFLOWS (.yml) ---")
+          for root, _, files in os.walk(".github"):
+              for f in files:
+                  if f.endswith((".yml", ".yaml")):
+                      ruta = os.path.join(root, f)
+                      try:
+                          with open(ruta, "r", encoding="utf-8") as fp:
+                              yaml.safe_load(fp)
+                          print(f"  [OK] {ruta} esta bien formado.")
+                      except Exception as e:
+                          print(f"  [X] Error en {ruta}: {e}")
+                          print("      -> SOLUCION: Revisa los espacios al inicio de cada linea.")
+                          errores_totales += 1
+
+          # 3. REVISAR BUILDOZER.SPEC Y ARCHIVOS ESENCIALES
+          print("\n--- 3. REVISION DE BUILDOZER.SPEC Y RECURSOS ---")
+          if not os.path.exists("main.py"):
+              print("  [X] FALTA main.py en la raiz del proyecto.")
+              print("      -> SOLUCION: Buildozer exige que el archivo principal se llame main.py.")
+              errores_totales += 1
+          else:
+              print("  [OK] main.py encontrado.")
+
+          if os.path.exists("buildozer.spec"):
+              with open("buildozer.spec", "r", encoding="utf-8") as fp:
+                  spec = fp.read()
+              
+              # Revisar requisitos problematicos en Android
+              req_match = re.search(r"^requirements\s*=\s*(.+)$", spec, re.MULTILINE)
+              if req_match:
+                  reqs = [r.strip() for r in req_match.group(1).split(",")]
+                  print(f"  [INFO] Librerias en buildozer.spec: {', '.join(reqs)}")
+                  prohibidos = ["tkinter", "pyaudio", "pyautogui", "keyboard", "mouse", "win32api", "cv2"]
+                  for p in prohibidos:
+                      if any(p in r for r in reqs):
+                          print(f"  [X] Libreria incompatible con Android detectada: '{p}'")
+                          print(f"      -> SOLUCION: Quita '{p}' de requirements en buildozer.spec (no compila en Android).")
+                          errores_totales += 1
+              
+              # Revisar iconos y pantallas declarados
+              for clave in ["icon.filename", "presplash.filename"]:
+                  m = re.search(rf"^{clave}\s*=\s*(.+)$", spec, re.MULTILINE)
+                  if m:
+                      archivo = m.group(1).strip().replace("%(source.dir)s/", "")
+                      if not os.path.exists(archivo) and "generar_identidad_visual.py" not in os.listdir("."):
+                          print(f"  [X] {clave} apunta a '{archivo}', pero no existe.")
+                          print(f"      -> SOLUCION: Crea '{archivo}' o asegurate de generarlo antes de compilar.")
+                          errores_totales += 1
+          else:
+              print("  [X] No se encontro buildozer.spec en la raiz.")
+              errores_totales += 1
+
+          # 4. DETECTAR ENLACES ROTOS O INCOMPLETOS EN EL CODIGO
+          print("\n--- 4. BUSQUEDA DE URLS INCOMPLETAS O PLACEHOLDERS ---")
+          for root, _, files in os.walk("."):
+              if ".git" in root:
+                  continue
+              for f in files:
+                  if f.endswith(".py"):
+                      ruta = os.path.join(root, f)
+                      with open(ruta, "r", encoding="utf-8", errors="ignore") as fp:
+                          for num, linea in enumerate(fp, 1):
+                              if re.search(r"https?://(google\.com|example\.com|tu-url|pendiente)", linea):
+                                  print(f"  [!] Posible enlace de prueba en {ruta} (linea {num}): {linea.strip()}")
+                                  print("      -> SOLUCION: Reemplaza este enlace por la URL real de produccion.")
+
+          print("\n====================================================")
+          if errores_totales == 0:
+              print("   RESULTADO: PROYECTO LIMPIO (0 ERRORES CRITICOS)")
+          else:
+              print(f"   RESULTADO: SE ENCONTRARON {errores_totales} PROBLEMAS A CORREGIR")
+          print("====================================================")
+          EOF

@@ -71,7 +71,7 @@ def _img_cotizacion(cliente, concepto, monto_usd):
     img.save(ruta, quality=95)
     return ruta
 
-def procesar_corporativo_30x(texto):
+def procesar_corporativo_30x(texto, perfil=None):
     low = texto.strip().lower()
     db = _cargar_c()
     if low in ["comandos corporativo", "ayuda corporativo", "funciones corporativo"]:

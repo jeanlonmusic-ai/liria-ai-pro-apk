@@ -1,570 +1,718 @@
-import customtkinter as ctk
-import math
-import sqlite3
+import os
+import json
+import time
+import shutil
 import hashlib
+import threading
+from kivy.uix.boxlayout import BoxLayout
+from kivy.uix.gridlayout import GridLayout
+from kivy.uix.scrollview import ScrollView
+from kivy.uix.label import Label
+from kivy.uix.textinput import TextInput
+from kivy.uix.widget import Widget
+from kivy.core.clipboard import Clipboard
+from kivy.graphics import Color, Ellipse, Line, RoundedRectangle
+from kivy.clock import Clock
+from kivy.metrics import dp
+from kivy.utils import platform
 
-# Configuración inicial de apariencia
-ctk.set_appearance_mode("dark")
-ctk.set_default_color_theme("blue")
+from rutas_sistema import ruta_datos, registrar_error_silencioso
+from tema_liria import (
+    TarjetaLiria,
+    BotonLiria,
+    crear_campo_texto,
+    C_PANEL,
+    C_CIAN,
+    C_ESMERALDA,
+    C_VIOLETA,
+    C_DORADO,
+    C_ROJO,
+    C_GRIS,
+)
+
+PERFIL_FILE = ruta_datos("perfil_usuario_liria.json")
+_SAL_PIN = "LIRIA_PIN_VAULT_2026"
+_INTENTOS_PIN = 0
+_BLOQUEO_PIN_HASTA = 0.0
 
 
-# =====================================================================
-# GESTOR DE BASE DE DATOS LOCAL (SQLITE)
-# =====================================================================
-class GestorUsuarios:
-    def __init__(self, db_name="liria_usuarios.db"):
-        self.db_name = db_name
-        self._inicializar_db()
-
-    def _inicializar_db(self):
-        with sqlite3.connect(self.db_name) as conn:
-            cursor = conn.cursor()
-            cursor.execute(
-                """
-                CREATE TABLE IF NOT EXISTS usuarios (
-                    id INTEGER PRIMARY KEY AUTOINCREMENT,
-                    usuario TEXT UNIQUE NOT NULL,
-                    password_hash TEXT NOT NULL
-                )
-                """
-            )
-            # Crear usuario por defecto (admin / 1234) si no existe
-            hash_default = self._encriptar("1234")
-            cursor.execute(
-                "INSERT OR IGNORE INTO usuarios (usuario, password_hash) VALUES (?, ?)",
-                ("admin", hash_default),
-            )
-            conn.commit()
-
-    def _encriptar(self, texto):
-        return hashlib.sha256(texto.encode("utf-8")).hexdigest()
-
-    def verificar_credenciales(self, usuario, password):
-        with sqlite3.connect(self.db_name) as conn:
-            cursor = conn.cursor()
-            cursor.execute(
-                "SELECT password_hash FROM usuarios WHERE usuario = ?", (usuario,)
-            )
-            fila = cursor.fetchone()
-            if fila and fila[0] == self._encriptar(password):
-                return True
-        return False
-
-    def registrar_usuario(self, usuario, password):
+def _migrar_perfil_si_existe():
+    if not os.path.exists(PERFIL_FILE) and os.path.exists("perfil_usuario_liria.json"):
         try:
-            with sqlite3.connect(self.db_name) as conn:
-                cursor = conn.cursor()
-                cursor.execute(
-                    "INSERT INTO usuarios (usuario, password_hash) VALUES (?, ?)",
-                    (usuario, self._encriptar(password)),
-                )
-                conn.commit()
-                return True, "Cuenta creada con éxito. Ya puedes iniciar sesión."
-        except sqlite3.IntegrityError:
-            return False, "Ese nombre de usuario ya está en uso."
+            shutil.copy2("perfil_usuario_liria.json", PERFIL_FILE)
+        except Exception:
+            pass
 
 
-# =====================================================================
-# PARTE 1: PANTALLA DE ACCESO (LOGIN Y REGISTRO)
-# =====================================================================
-class PantallaLoginLiria(ctk.CTkFrame):
-    def __init__(self, master, gestor_db, al_autenticar_callback=None, **kwargs):
-        super().__init__(master, fg_color="#0B0F19", **kwargs)
-        self.master = master
-        self.gestor_db = gestor_db
-        self.al_autenticar_callback = al_autenticar_callback
-        self.modo_registro = False
+def _hpin(pin):
+    return hashlib.sha256(f"{_SAL_PIN}:{str(pin).strip()}".encode("utf-8")).hexdigest()[:24]
 
-        self._construir_interfaz()
 
-    def _construir_interfaz(self):
-        self.tarjeta = ctk.CTkFrame(
-            self,
-            width=400,
-            height=480,
-            corner_radius=16,
-            fg_color="#111827",
-            border_width=1,
-            border_color="#1E293B",
-        )
-        self.tarjeta.place(relx=0.5, rely=0.5, anchor="center")
-        self.tarjeta.pack_propagate(False)
+def cargar_perfil():
+    _migrar_perfil_si_existe()
+    if os.path.exists(PERFIL_FILE):
+        try:
+            with open(PERFIL_FILE, "r", encoding="utf-8") as f:
+                data = json.load(f)
+            if isinstance(data, dict) and data.get("nombre"):
+                return data
+        except Exception as e:
+            registrar_error_silencioso("cargar_perfil", e)
+    return None
 
-        # Emblema superior
-        self.emblema = ctk.CTkLabel(
-            self.tarjeta,
-            text="L",
-            width=56,
-            height=56,
-            corner_radius=28,
-            fg_color="#0284C7",
-            text_color="#FFFFFF",
-            font=ctk.CTkFont(family="Segoe UI", size=24, weight="bold"),
-        )
-        self.emblema.pack(pady=(35, 12))
 
-        self.lbl_titulo = ctk.CTkLabel(
-            self.tarjeta,
-            text="Iniciar Sesión en Liria AI",
-            font=ctk.CTkFont(family="Segoe UI", size=21, weight="bold"),
-            text_color="#F8FAFC",
-        )
-        self.lbl_titulo.pack(pady=(0, 4))
+def guardar_perfil(nombre, negocio, rol, pin, es_creador=False):
+    datos = {
+        "nombre": str(nombre).strip().title() or "Socio",
+        "negocio": str(negocio).strip() or "Liria AI HQ",
+        "rol": str(rol).strip() or "Comercio",
+        "pin_hash": _hpin(pin),
+        "creador": bool(es_creador),
+    }
+    try:
+        with open(PERFIL_FILE, "w", encoding="utf-8") as f:
+            json.dump(datos, f, ensure_ascii=False, indent=2)
+    except Exception as e:
+        registrar_error_silencioso("guardar_perfil", e)
 
-        self.lbl_subtitulo = ctk.CTkLabel(
-            self.tarjeta,
-            text="Ingresa tus credenciales para acceder",
-            font=ctk.CTkFont(family="Segoe UI", size=12),
-            text_color="#64748B",
-        )
-        self.lbl_subtitulo.pack(pady=(0, 24))
+    try:
+        from memoria_autonoma import guardar_conocimiento
+        guardar_conocimiento("usuario_nombre", datos["nombre"], categoria="perfil")
+        guardar_conocimiento("usuario_negocio", datos["negocio"], categoria="perfil")
+        guardar_conocimiento("usuario_rubro", datos["rol"], categoria="perfil")
+    except Exception:
+        pass
 
-        # Entrada de usuario
-        self.entry_usuario = ctk.CTkEntry(
-            self.tarjeta,
-            width=310,
-            height=42,
-            corner_radius=8,
-            placeholder_text="Nombre de usuario",
-            fg_color="#0B0F19",
-            border_color="#1E293B",
-            text_color="#F8FAFC",
-        )
-        self.entry_usuario.pack(pady=(0, 14))
+    return datos
 
-        # Entrada de contraseña
-        self.entry_password = ctk.CTkEntry(
-            self.tarjeta,
-            width=310,
-            height=42,
-            corner_radius=8,
-            placeholder_text="Contraseña",
-            show="•",
-            fg_color="#0B0F19",
-            border_color="#1E293B",
-            text_color="#F8FAFC",
-        )
-        self.entry_password.pack(pady=(0, 10))
-        self.entry_password.bind("<Return>", lambda e: self._procesar_formulario())
 
-        # Mensaje de estado/error
-        self.lbl_mensaje = ctk.CTkLabel(
-            self.tarjeta,
-            text="",
-            font=ctk.CTkFont(family="Segoe UI", size=11),
-            text_color="#F87171",
-            wraplength=300,
-        )
-        self.lbl_mensaje.pack(pady=(0, 10))
+class _OrbeCargaLiria(Widget):
+    def __init__(self, **kwargs):
+        super().__init__(**kwargs)
+        self.angulo = 0.0
+        self.bind(pos=self._redibujar, size=self._redibujar)
 
-        # Botón principal
-        self.btn_accion = ctk.CTkButton(
-            self.tarjeta,
-            text="Entrar",
-            width=310,
-            height=42,
-            corner_radius=8,
-            fg_color="#0284C7",
-            hover_color="#38BDF8",
-            text_color="#FFFFFF",
-            font=ctk.CTkFont(family="Segoe UI", size=14, weight="bold"),
-            command=self._procesar_formulario,
-        )
-        self.btn_accion.pack(pady=(4, 16))
+    def avanzar(self, dt):
+        self.angulo = (self.angulo + 10.0) % 360.0
+        self._redibujar()
 
-        # Botón secundario para alternar entre Login y Registro
-        self.btn_cambiar_modo = ctk.CTkButton(
-            self.tarjeta,
-            text="¿No tienes cuenta? Regístrate aquí",
-            fg_color="transparent",
-            hover_color="#1E293B",
-            text_color="#38BDF8",
-            font=ctk.CTkFont(family="Segoe UI", size=12),
-            command=self._alternar_modo,
-        )
-        self.btn_cambiar_modo.pack()
+    def _redibujar(self, *args):
+        self.canvas.clear()
+        cx, cy = self.center_x, self.center_y
+        with self.canvas:
+            Color(0.0, 0.85, 0.95, 0.16)
+            Line(circle=(cx, cy, dp(58)), width=1.4)
 
-    def _alternar_modo(self):
-        self.modo_registro = not self.modo_registro
-        self.lbl_mensaje.configure(text="")
-        if self.modo_registro:
-            self.lbl_titulo.configure(text="Crear Cuenta en Liria AI")
-            self.lbl_subtitulo.configure(text="Registra un nuevo usuario local")
-            self.btn_accion.configure(text="Registrarse")
-            self.btn_cambiar_modo.configure(text="¿Ya tienes cuenta? Inicia sesión")
-        else:
-            self.lbl_titulo.configure(text="Iniciar Sesión en Liria AI")
-            self.lbl_subtitulo.configure(text="Ingresa tus credenciales para acceder")
-            self.btn_accion.configure(text="Entrar")
-            self.btn_cambiar_modo.configure(text="¿No tienes cuenta? Regístrate aquí")
-
-    def _procesar_formulario(self):
-        usuario = self.entry_usuario.get().strip()
-        password = self.entry_password.get().strip()
-
-        if not usuario or not password:
-            self.lbl_mensaje.configure(
-                text="Completa usuario y contraseña.", text_color="#F87171"
+            Color(0.0, 0.85, 0.95, 0.95)
+            Line(
+                circle=(cx, cy, dp(46), self.angulo, self.angulo + 130),
+                width=dp(2.8),
             )
-            return
 
-        if self.modo_registro:
-            exito, msg = self.gestor_db.registrar_usuario(usuario, password)
-            color = "#4ADE80" if exito else "#F87171"
-            self.lbl_mensaje.configure(text=msg, text_color=color)
-            if exito:
-                self._alternar_modo()
-                self.lbl_mensaje.configure(text=msg, text_color="#4ADE80")
-        else:
-            if self.gestor_db.verificar_credenciales(usuario, password):
-                self.destroy()
-                if self.al_autenticar_callback:
-                    self.al_autenticar_callback(usuario)
-            else:
-                self.lbl_mensaje.configure(
-                    text="Usuario o contraseña incorrectos (Prueba: admin / 1234).",
-                    text_color="#F87171",
+            Color(0.62, 0.28, 0.96, 0.95)
+            Line(
+                circle=(cx, cy, dp(34), -self.angulo * 1.4, -self.angulo * 1.4 + 120),
+                width=dp(2.4),
+            )
+
+            Color(0.04, 0.52, 0.78, 0.95)
+            Ellipse(pos=(cx - dp(21), cy - dp(21)), size=(dp(42), dp(42)))
+
+
+class _BarraProgresoLiria(Widget):
+    def __init__(self, **kwargs):
+        super().__init__(**kwargs)
+        self.valor = 0.0
+        self.bind(pos=self._redibujar, size=self._redibujar)
+
+    def fijar(self, v):
+        self.valor = max(0.0, min(1.0, float(v)))
+        self._redibujar()
+
+    def _redibujar(self, *args):
+        self.canvas.clear()
+        with self.canvas:
+            Color(0.10, 0.16, 0.28, 1)
+            RoundedRectangle(pos=self.pos, size=self.size, radius=[dp(4)])
+            if self.valor > 0.01:
+                Color(0.0, 0.85, 0.95, 1)
+                RoundedRectangle(
+                    pos=self.pos,
+                    size=(self.width * self.valor, self.height),
+                    radius=[dp(4)],
                 )
-# =====================================================================
-# PARTE 2: PANTALLA DE CARGA ANIMADA (LOGOTIPO LIRIA AI)
-# =====================================================================
-class PantallaCargaLiria(ctk.CTkFrame):
-    def __init__(self, master, al_finalizar_callback=None, **kwargs):
-        super().__init__(master, fg_color="#0B0F19", **kwargs)
-        self.master = master
-        self.al_finalizar_callback = al_finalizar_callback
 
-        # Variables de control de animación
+
+class PantallaCargaLiria(BoxLayout):
+    def __init__(self, perfil, on_completo, **kwargs):
+        super().__init__(orientation="vertical", padding=dp(26), spacing=dp(12), **kwargs)
+        self.perfil = perfil
+        self.on_completo = on_completo
         self.progreso = 0.0
-        self.fase_pulso = 0.0
-        self.animando = True
 
-        # Mensajes dinámicos según el porcentaje de carga
-        self.estados_carga = [
-            (0.0, "Iniciando núcleo de Liria AI..."),
-            (0.25, "Cargando módulos de procesamiento neuronal..."),
-            (0.55, "Sincronizando base de conocimientos..."),
-            (0.80, "Optimizando interfaz de usuario..."),
-            (0.95, "Preparando entorno de trabajo..."),
+        self.etapas = [
+            (0.00, "Iniciando núcleo autónomo Liria AI..."),
+            (0.28, "Cargando red neuronal y memoria local..."),
+            (0.60, "Sincronizando visión Iris y módulo comercial..."),
+            (0.88, "¡Entorno listo! Abriendo espacio de trabajo..."),
         ]
 
-        self._construir_interfaz()
-        self._animar_logotipo()
-        self._actualizar_progreso()
+        self.add_widget(Widget(size_hint_y=0.20))
 
-    def _construir_interfaz(self):
-        self.contenedor_central = ctk.CTkFrame(self, fg_color="transparent")
-        self.contenedor_central.place(relx=0.5, rely=0.5, anchor="center")
+        self.orbe = _OrbeCargaLiria(size_hint_y=None, height=dp(136))
+        self.add_widget(self.orbe)
 
-        self.canvas_logo = ctk.CTkCanvas(
-            self.contenedor_central,
-            width=160,
-            height=160,
-            bg="#0B0F19",
-            highlightthickness=0,
-        )
-        self.canvas_logo.pack(pady=(0, 15))
-
-        self.lbl_titulo = ctk.CTkLabel(
-            self.contenedor_central,
-            text="LIRIA AI",
-            font=ctk.CTkFont(family="Segoe UI", size=34, weight="bold"),
-            text_color="#F8FAFC",
-        )
-        self.lbl_titulo.pack(pady=(0, 5))
-
-        self.lbl_subtitulo = ctk.CTkLabel(
-            self.contenedor_central,
-            text="Inteligencia Artificial Asistida",
-            font=ctk.CTkFont(family="Segoe UI", size=13),
-            text_color="#64748B",
-        )
-        self.lbl_subtitulo.pack(pady=(0, 35))
-
-        self.barra_progreso = ctk.CTkProgressBar(
-            self.contenedor_central,
-            width=320,
-            height=6,
-            corner_radius=3,
-            fg_color="#1E293B",
-            progress_color="#38BDF8",
-        )
-        self.barra_progreso.set(0)
-        self.barra_progreso.pack(pady=(0, 12))
-
-        self.lbl_estado = ctk.CTkLabel(
-            self.contenedor_central,
-            text="Iniciando...",
-            font=ctk.CTkFont(family="Segoe UI", size=12),
-            text_color="#94A3B8",
-        )
-        self.lbl_estado.pack()
-
-    def _animar_logotipo(self):
-        """Dibuja y anima los anillos orbitales y el núcleo de Liria AI."""
-        if not self.animando:
-            return
-
-        self.canvas_logo.delete("all")
-        cx, cy = 80, 80
-
-        pulso = math.sin(self.fase_pulso)
-        radio_nucleo = 22 + (pulso * 3)
-        radio_anillo_1 = 42 + (pulso * 4)
-        radio_anillo_2 = 60 - (pulso * 2)
-
-        # Halo exterior
-        self.canvas_logo.create_oval(
-            cx - radio_anillo_2,
-            cy - radio_anillo_2,
-            cx + radio_anillo_2,
-            cy + radio_anillo_2,
-            outline="#1E3A8A",
-            width=1.5,
+        self.add_widget(
+            Label(
+                text="[b][size=23sp][color=#00f0ff]LIRIA AI 1000x PRO[/color][/size][/b]",
+                markup=True,
+                size_hint_y=None,
+                height=dp(36),
+            )
         )
 
-        # Arco orbital giratorio 1 (Cian)
-        angulo_1 = (self.fase_pulso * 60) % 360
-        self.canvas_logo.create_arc(
-            cx - radio_anillo_1,
-            cy - radio_anillo_1,
-            cx + radio_anillo_1,
-            cy + radio_anillo_1,
-            start=angulo_1,
-            extent=110,
-            style="arc",
-            outline="#38BDF8",
-            width=3,
+        self.barra = _BarraProgresoLiria(size_hint_y=None, height=dp(8))
+        self.add_widget(self.barra)
+
+        self.lbl_estado = Label(
+            text=f"[color=#cbd5e1]{self.etapas[0][1]} (0%)[/color]",
+            markup=True,
+            font_size="12sp",
+            size_hint_y=None,
+            height=dp(28),
         )
+        self.add_widget(self.lbl_estado)
 
-        # Arco orbital giratorio 2 (Violeta)
-        angulo_2 = (-self.fase_pulso * 45) % 360
-        self.canvas_logo.create_arc(
-            cx - radio_anillo_1,
-            cy - radio_anillo_1,
-            cx + radio_anillo_1,
-            cy + radio_anillo_1,
-            start=angulo_2,
-            extent=90,
-            style="arc",
-            outline="#818CF8",
-            width=3,
-        )
+        self.add_widget(Widget(size_hint_y=0.30))
 
-        # Núcleo central brillante
-        self.canvas_logo.create_oval(
-            cx - radio_nucleo,
-            cy - radio_nucleo,
-            cx + radio_nucleo,
-            cy + radio_nucleo,
-            fill="#0284C7",
-            outline="#7DD3FC",
-            width=2,
-        )
+        threading.Thread(target=self._precargar_nucleo_en_ram, daemon=True).start()
+        self._ev_anim = Clock.schedule_interval(self.orbe.avanzar, 1 / 30.0)
+        self._ev_prog = Clock.schedule_interval(self._avanzar_carga, 0.04)
 
-        # Inicial "L" en el centro
-        self.canvas_logo.create_text(
-            cx,
-            cy,
-            text="L",
-            fill="#FFFFFF",
-            font=("Segoe UI", 18, "bold"),
-        )
+    def _precargar_nucleo_en_ram(self):
+        try:
+            from asistente_ia import cargar_modelo
+            cargar_modelo()
+        except Exception:
+            pass
+        try:
+            from memoria_autonoma import inicializar_cerebro_local
+            inicializar_cerebro_local()
+        except Exception:
+            pass
 
-        self.fase_pulso += 0.08
-        self.after(25, self._animar_logotipo)
-
-    def _actualizar_progreso(self):
-        """Incrementa la barra de carga y actualiza los mensajes de estado."""
+    def _avanzar_carga(self, dt):
         if self.progreso < 1.0:
-            incremento = 0.012 if self.progreso < 0.7 else 0.018
-            self.progreso = min(1.0, self.progreso + incremento)
-            self.barra_progreso.set(self.progreso)
-
-            for umbral, mensaje in reversed(self.estados_carga):
+            self.progreso = min(1.0, self.progreso + 0.045)
+            self.barra.fijar(self.progreso)
+            pct = int(self.progreso * 100)
+            msg = self.etapas[0][1]
+            for umbral, texto in reversed(self.etapas):
                 if self.progreso >= umbral:
-                    porcentaje = int(self.progreso * 100)
-                    self.lbl_estado.configure(text=f"{mensaje} ({porcentaje}%)")
+                    msg = texto
                     break
-
-            self.after(35, self._actualizar_progreso)
+            self.lbl_estado.text = f"[color=#cbd5e1]{msg} ({pct}%)[/color]"
         else:
-            self.lbl_estado.configure(text="¡Listo! Abriendo Liria AI...")
-            self.after(500, self._finalizar)
+            self._ev_anim.cancel()
+            self._ev_prog.cancel()
+            if callable(self.on_completo):
+                self.on_completo(self.perfil)
+class PantallaAccesoLiria(BoxLayout):
+    def __init__(self, on_login_ok, **kwargs):
+        super().__init__(orientation="vertical", padding=[dp(14), dp(12)], spacing=dp(8), **kwargs)
+        self.on_login_ok = on_login_ok
+        self.rol_sel = "Comercio"
+        self.btns_rol = {}
+        self.cam_activa = None
+        self.construir_vista()
 
-    def _finalizar(self):
-        """Detiene las animaciones y ejecuta la transición a la siguiente pantalla."""
-        self.animando = False
-        self.destroy()
-        if self.al_finalizar_callback:
-            self.al_finalizar_callback()
-# =====================================================================
-# PARTE 3: PANEL PRINCIPAL DE LIRIA AI (ESPACIO DE TRABAJO)
-# =====================================================================
-class PanelPrincipalLiria(ctk.CTkFrame):
-    def __init__(self, master, usuario, al_cerrar_sesion_callback=None, **kwargs):
-        super().__init__(master, fg_color="#0F172A", **kwargs)
-        self.master = master
-        self.usuario = usuario
-        self.al_cerrar_sesion_callback = al_cerrar_sesion_callback
+    def _estado_licencia_seguro(self):
+        try:
+            from licencias import verificar_licencia, usos_gratis_restantes
+            activa, id_dev = verificar_licencia()
+            rest = usos_gratis_restantes() if not activa else 999
+            return activa, id_dev, rest
+        except Exception:
+            return False, "ANDROID-DEV", 5
 
-        self._construir_interfaz()
+    def _tiene_biometria_iris(self):
+        try:
+            from creador_vault import _ruta_bio_activa
+            return bool(_ruta_bio_activa())
+        except Exception:
+            return False
 
-    def _construir_interfaz(self):
-        # Barra lateral izquierda
-        self.sidebar = ctk.CTkFrame(
-            self, width=220, corner_radius=0, fg_color="#0B0F19"
+    def _liberar_camara(self):
+        if self.cam_activa is not None:
+            try:
+                self.cam_activa.play = False
+            except Exception:
+                pass
+            self.cam_activa = None
+
+    def _entrar_con_animacion(self, perfil):
+        self._liberar_camara()
+        self.clear_widgets()
+        self.add_widget(PantallaCargaLiria(perfil=perfil, on_completo=self.on_login_ok))
+
+    def _fijar_mensaje(self, texto, es_error=True):
+        color_hex = "#f87171" if es_error else "#34d399"
+        self.lbl_msg.text = f"[color={color_hex}]{texto}[/color]"
+
+    def _copiar_id_dispositivo(self, id_dev):
+        try:
+            Clipboard.copy(str(id_dev))
+            self._fijar_mensaje(f"ID copiado al portapapeles: {id_dev}", es_error=False)
+        except Exception:
+            self._fijar_mensaje(f"Tu ID es: {id_dev}", es_error=False)
+
+    def construir_vista(self):
+        self._liberar_camara()
+        self.clear_widgets()
+        activa, id_dev, rest = self._estado_licencia_seguro()
+        perfil = cargar_perfil()
+
+        if not perfil and self._tiene_biometria_iris():
+            perfil = {
+                "nombre": "Jean Loundry",
+                "negocio": "Liria AI Creador VIP",
+                "rol": "Creador Supremo",
+                "pin_hash": _hpin("0000"),
+                "creador": True,
+            }
+
+        hdr = BoxLayout(orientation="vertical", size_hint_y=None, height=dp(68), spacing=dp(2))
+        hdr.add_widget(
+            Label(
+                text="[b][size=24sp][color=#00f0ff]LIRIA AI 1000x PRO[/color][/size][/b]",
+                markup=True,
+                size_hint_y=None,
+                height=dp(36),
+            )
         )
-        self.sidebar.pack(side="left", fill="y")
-        self.sidebar.pack_propagate(False)
-
-        lbl_marca = ctk.CTkLabel(
-            self.sidebar,
-            text="LIRIA AI",
-            font=ctk.CTkFont(family="Segoe UI", size=22, weight="bold"),
-            text_color="#38BDF8",
+        hdr.add_widget(
+            Label(
+                text="[size=12sp][color=#94a3b8]Núcleo Autónomo de Negocios, Visión Iris y Creación[/color][/size]",
+                markup=True,
+                size_hint_y=None,
+                height=dp(24),
+            )
         )
-        lbl_marca.pack(pady=(25, 5))
+        self.add_widget(hdr)
 
-        lbl_usuario = ctk.CTkLabel(
-            self.sidebar,
-            text=f"Sesión: {self.usuario}",
-            font=ctk.CTkFont(family="Segoe UI", size=12),
-            text_color="#94A3B8",
+        sc = ScrollView(size_hint=(1, 1), bar_width=dp(3))
+        self.tarjeta = TarjetaLiria(
+            orientation="vertical",
+            bg=C_PANEL,
+            borde=(0.0, 0.85, 0.95, 0.45),
+            radio=18,
+            padding=dp(16),
+            spacing=dp(10),
+            size_hint_y=None,
         )
-        lbl_usuario.pack(pady=(0, 30))
+        self.tarjeta.bind(minimum_height=self.tarjeta.setter("height"))
+        sc.add_widget(self.tarjeta)
+        self.add_widget(sc)
 
-        btn_limpiar = ctk.CTkButton(
-            self.sidebar,
-            text="Nueva Conversación",
-            fg_color="#1E293B",
-            hover_color="#334155",
-            command=self._limpiar_chat,
+        self.lbl_msg = Label(
+            text="",
+            markup=True,
+            font_size="12sp",
+            size_hint_y=None,
+            height=dp(30),
+            halign="center",
         )
-        btn_limpiar.pack(padx=20, pady=8, fill="x")
+        self.add_widget(self.lbl_msg)
 
-        btn_salir = ctk.CTkButton(
-            self.sidebar,
-            text="Cerrar Sesión",
-            fg_color="#7F1D1D",
-            hover_color="#991B1B",
-            command=self._cerrar_sesion,
-        )
-        btn_salir.pack(side="bottom", padx=20, pady=25, fill="x")
+        if perfil:
+            self._vista_login_existente(perfil, activa, id_dev, rest)
+        else:
+            self._vista_registro()
 
-        # Área principal de conversación
-        self.area_chat = ctk.CTkFrame(self, fg_color="transparent")
-        self.area_chat.pack(side="right", fill="both", expand=True, padx=20, pady=20)
-
-        self.historial = ctk.CTkTextbox(
-            self.area_chat,
-            corner_radius=12,
-            fg_color="#111827",
-            text_color="#F8FAFC",
-            font=ctk.CTkFont(family="Segoe UI", size=13),
-            state="disabled",
-        )
-        self.historial.pack(fill="both", expand=True, pady=(0, 15))
-
-        # Barra inferior de entrada de texto
-        frame_input = ctk.CTkFrame(self.area_chat, fg_color="transparent")
-        frame_input.pack(fill="x")
-
-        self.entry_prompt = ctk.CTkEntry(
-            frame_input,
-            height=42,
-            corner_radius=8,
-            placeholder_text="Escribe tu mensaje para Liria AI...",
-            fg_color="#111827",
-            border_color="#1E293B",
-        )
-        self.entry_prompt.pack(side="left", fill="x", expand=True, padx=(0, 10))
-        self.entry_prompt.bind("<Return>", lambda e: self._enviar_mensaje())
-
-        btn_enviar = ctk.CTkButton(
-            frame_input,
-            text="Enviar",
-            width=100,
-            height=42,
-            corner_radius=8,
-            fg_color="#0284C7",
-            hover_color="#38BDF8",
-            font=ctk.CTkFont(weight="bold"),
-            command=self._enviar_mensaje,
-        )
-        btn_enviar.pack(side="right")
-
-        self._agregar_mensaje("Liria AI", f"Hola {self.usuario}, sistema listo. ¿En qué puedo ayudarte hoy?")
-
-    def _agregar_mensaje(self, emisor, texto):
-        self.historial.configure(state="normal")
-        self.historial.insert("end", f"[{emisor}]: {texto}\n\n")
-        self.historial.see("end")
-        self.historial.configure(state="disabled")
-
-    def _enviar_mensaje(self):
-        texto = self.entry_prompt.get().strip()
-        if not texto:
-            return
-        self.entry_prompt.delete(0, "end")
-        self._agregar_mensaje(self.usuario, texto)
-        self._agregar_mensaje(
-            "Liria AI", f"He recibido tu consulta: '{texto}'. (Conecta aquí tu modelo de IA)"
+    def _vista_login_existente(self, perfil, activa, id_dev, rest):
+        self.tarjeta.clear_widgets()
+        es_creador = bool(perfil.get("creador"))
+        badge = (
+            "[color=#c084fc][b]ACCESO CREADOR SUPREMO VIP[/b][/color]"
+            if es_creador
+            else (
+                "[color=#10b981][b]LICENCIA PRO ACTIVA[/b][/color]"
+                if activa
+                else f"[color=#fbbf24]MODO PRUEBA ({rest} usos)  •  ID: {id_dev}[/color]"
+            )
         )
 
-    def _limpiar_chat(self):
-        self.historial.configure(state="normal")
-        self.historial.delete("1.0", "end")
-        self.historial.configure(state="disabled")
-        self._agregar_mensaje("Liria AI", "Conversación reiniciada.")
-
-    def _cerrar_sesion(self):
-        self.destroy()
-        if self.al_cerrar_sesion_callback:
-            self.al_cerrar_sesion_callback()
-# =====================================================================
-# PARTE 4: APLICACIÓN PRINCIPAL Y CONTROL DE TRANSICIONES
-# =====================================================================
-class AplicacionLiriaAI(ctk.CTk):
-    def __init__(self):
-        super().__init__()
-        self.title("Liria AI - Sistema Integral")
-        self.geometry("950x620")
-        self.minsize(800, 520)
-        self.configure(fg_color="#0B0F19")
-
-        self.gestor_db = GestorUsuarios()
-        self.mostrar_login()
-
-    def mostrar_login(self):
-        """Paso 1: Muestra la pantalla de acceso."""
-        pantalla_login = PantallaLoginLiria(
-            self,
-            gestor_db=self.gestor_db,
-            al_autenticar_callback=self.mostrar_carga,
-        )
-        pantalla_login.pack(fill="both", expand=True)
-
-    def mostrar_carga(self, usuario_autenticado):
-        """Paso 2: Muestra la pantalla de carga animada de Liria AI."""
-        pantalla_carga = PantallaCargaLiria(
-            self,
-            al_finalizar_callback=lambda: self.mostrar_panel_principal(
-                usuario_autenticado
+        lbl_user = Label(
+            text=(
+                f"[b][size=19sp][color=#f8fafc]Hola, {perfil['nombre']}[/color][/size][/b]\n"
+                f"[color=#38bdf8]{perfil.get('negocio', 'Liria AI')}[/color]  •  [color=#cbd5e1]{perfil.get('rol', 'Comercio')}[/color]\n"
+                f"[size=11sp]{badge}[/size]"
             ),
+            markup=True,
+            halign="center",
+            valign="middle",
+            size_hint_y=None,
+            height=dp(76),
         )
-        pantalla_carga.pack(fill="both", expand=True)
+        lbl_user.bind(width=lambda inst, w: setattr(inst, "text_size", (w - dp(8), None)))
+        self.tarjeta.add_widget(lbl_user)
 
-    def mostrar_panel_principal(self, usuario_autenticado):
-        """Paso 3: Abre el entorno principal tras completar la carga."""
-        panel = PanelPrincipalLiria(
-            self,
-            usuario=usuario_autenticado,
-            al_cerrar_sesion_callback=self.mostrar_login,
+        self.inp_pin = TextInput(
+            hint_text="Ingresa tu PIN (4 a 6 dígitos)",
+            password=True,
+            multiline=False,
+            input_filter="int",
+            font_size="16sp",
+            halign="center",
+            size_hint_y=None,
+            height=dp(46),
+            padding=[dp(12), dp(12), dp(12), dp(12)],
+            background_normal="",
+            background_active="",
+            background_color=(0.10, 0.15, 0.25, 1),
+            foreground_color=(1, 1, 1, 1),
+            hint_text_color=(0.55, 0.65, 0.80, 1),
+            cursor_color=C_CIAN,
         )
-        panel.pack(fill="both", expand=True)
+        self.inp_pin.bind(on_text_validate=lambda *a: self.validar_pin(perfil))
+        self.tarjeta.add_widget(self.inp_pin)
 
+        b_entrar = BotonLiria("ENTRAR CON PIN", bg=C_ESMERALDA, height=dp(46), font_size="13sp")
+        b_entrar.bind(on_press=lambda *a: self.validar_pin(perfil))
+        self.tarjeta.add_widget(b_entrar)
 
-if __name__ == "__main__":
-    app = AplicacionLiriaAI()
-    app.mainloop()
+        if self._tiene_biometria_iris():
+            b_iris = BotonLiria("ENTRAR CON ESCÁNER FACIAL IRIS", bg=C_CIAN, height=dp(44), font_size="12sp")
+            b_iris.bind(on_press=lambda *a: self.escanear_rostro_camara(perfil, registrar=False))
+            self.tarjeta.add_widget(b_iris)
+
+        fila_sec = GridLayout(cols=2, spacing=dp(8), size_hint_y=None, height=dp(42))
+        b_nueva = BotonLiria("Nueva Cuenta", bg=C_GRIS, height=dp(40), font_size="12sp")
+        b_nueva.bind(on_press=lambda *a: self._vista_registro())
+        b_creador = BotonLiria("Soy el Creador", bg=C_VIOLETA, height=dp(40), font_size="12sp")
+        b_creador.bind(on_press=lambda *a: self.mostrar_panel_creador())
+        fila_sec.add_widget(b_nueva)
+        fila_sec.add_widget(b_creador)
+        self.tarjeta.add_widget(fila_sec)
+
+        fila_util = GridLayout(cols=2, spacing=dp(8), size_hint_y=None, height=dp(38))
+        b_pase = BotonLiria("Activar Pase / Clave", bg=(0.14, 0.20, 0.32, 1), height=dp(38), font_size="11sp")
+        b_pase.bind(on_press=lambda *a: self.mostrar_activacion_pase(perfil))
+        b_id = BotonLiria(f"Copiar ID: {id_dev}", bg=(0.12, 0.24, 0.36, 1), height=dp(38), font_size="11sp")
+        b_id.bind(on_press=lambda *a: self._copiar_id_dispositivo(id_dev))
+        fila_util.add_widget(b_pase)
+        fila_util.add_widget(b_id)
+        self.tarjeta.add_widget(fila_util)
+    def _vista_registro(self):
+        self.tarjeta.clear_widgets()
+        self.lbl_msg.text = ""
+
+        self.tarjeta.add_widget(
+            Label(
+                text="[b][size=16sp][color=#00f0ff]Configura tu Espacio Liria AI[/color][/size][/b]",
+                markup=True,
+                size_hint_y=None,
+                height=dp(30),
+            )
+        )
+
+        self.inp_nom = crear_campo_texto("Tu Nombre (ej. Carlos Pérez)", altura=44)
+        self.inp_neg = crear_campo_texto("Nombre de tu Negocio o Proyecto", altura=44)
+        self.inp_pin_r = TextInput(
+            hint_text="Crea un PIN de 4 a 6 dígitos",
+            password=True,
+            multiline=False,
+            input_filter="int",
+            font_size="14sp",
+            size_hint_y=None,
+            height=dp(44),
+            padding=[dp(12), dp(11), dp(12), dp(11)],
+            background_normal="",
+            background_active="",
+            background_color=(0.10, 0.15, 0.25, 1),
+            foreground_color=(1, 1, 1, 1),
+            hint_text_color=(0.55, 0.65, 0.80, 1),
+            cursor_color=C_CIAN,
+        )
+
+        self.tarjeta.add_widget(self.inp_nom)
+        self.tarjeta.add_widget(self.inp_neg)
+        self.tarjeta.add_widget(self.inp_pin_r)
+
+        self.tarjeta.add_widget(
+            Label(
+                text="[size=12sp][color=#94a3b8]Selecciona tu enfoque principal:[/color][/size]",
+                markup=True,
+                size_hint_y=None,
+                height=dp(22),
+            )
+        )
+
+        grid_rubros = GridLayout(cols=2, spacing=dp(6), size_hint_y=None, height=dp(86))
+        self.btns_rol = {}
+        for rubro in ("Comercio", "Comida", "Servicios", "Arte/Manga"):
+            br = BotonLiria(
+                rubro,
+                bg=C_CIAN if rubro == self.rol_sel else C_GRIS,
+                height=dp(40),
+                font_size="12sp",
+            )
+            br.bind(on_press=lambda inst, r=rubro: self._seleccionar_rubro(r))
+            self.btns_rol[rubro] = br
+            grid_rubros.add_widget(br)
+        self.tarjeta.add_widget(grid_rubros)
+
+        b_crear = BotonLiria("CREAR CUENTA Y ENTRAR", bg=C_ESMERALDA, height=dp(46), font_size="13sp")
+        b_crear.bind(on_press=self.registrar_cuenta)
+        self.tarjeta.add_widget(b_crear)
+
+        tiene_previo = cargar_perfil() is not None
+        fila_inf = GridLayout(cols=2 if tiene_previo else 1, spacing=dp(8), size_hint_y=None, height=dp(42))
+        if tiene_previo:
+            b_vol = BotonLiria("Volver a mi Cuenta", bg=C_GRIS, height=dp(40), font_size="12sp")
+            b_vol.bind(on_press=lambda *a: self.construir_vista())
+            fila_inf.add_widget(b_vol)
+
+        b_cr = BotonLiria("Soy el Creador", bg=C_VIOLETA, height=dp(40), font_size="12sp")
+        b_cr.bind(on_press=lambda *a: self.mostrar_panel_creador())
+        fila_inf.add_widget(b_cr)
+        self.tarjeta.add_widget(fila_inf)
+
+    def _seleccionar_rubro(self, rubro):
+        self.rol_sel = rubro
+        for nom, btn in self.btns_rol.items():
+            btn.bg_color = C_CIAN if nom == rubro else C_GRIS
+
+    def registrar_cuenta(self, *args):
+        nom = self.inp_nom.text.strip()
+        neg = self.inp_neg.text.strip()
+        pin = self.inp_pin_r.text.strip()
+
+        if len(nom) < 2:
+            self._fijar_mensaje("Escribe tu nombre para personalizar Liria.")
+            return
+        if not (4 <= len(pin) <= 6):
+            self._fijar_mensaje("El PIN debe tener entre 4 y 6 dígitos.")
+            return
+
+        perfil = guardar_perfil(nom, neg, self.rol_sel, pin, es_creador=False)
+        self._entrar_con_animacion(perfil)
+
+    def validar_pin(self, perfil):
+        global _INTENTOS_PIN, _BLOQUEO_PIN_HASTA
+        ahora = time.time()
+        if ahora < _BLOQUEO_PIN_HASTA:
+            seg = int(_BLOQUEO_PIN_HASTA - ahora) + 1
+            self._fijar_mensaje(f"Demasiados intentos. Espera {seg} segundos.")
+            return
+
+        pin_ingresado = self.inp_pin.text.strip()
+        if _hpin(pin_ingresado) == perfil.get("pin_hash"):
+            _INTENTOS_PIN = 0
+            self._entrar_con_animacion(perfil)
+        else:
+            _INTENTOS_PIN += 1
+            if _INTENTOS_PIN >= 5:
+                _BLOQUEO_PIN_HASTA = ahora + 60.0
+                _INTENTOS_PIN = 0
+                self._fijar_mensaje("PIN bloqueado 60s por seguridad.")
+            else:
+                self._fijar_mensaje(f"PIN incorrecto ({_INTENTOS_PIN}/5 intentos).")
+    def mostrar_activacion_pase(self, perfil):
+        self.tarjeta.clear_widgets()
+        self.lbl_msg.text = ""
+        _, id_dev, _ = self._estado_licencia_seguro()
+
+        self.tarjeta.add_widget(
+            Label(
+                text=f"[b][color=#fbbf24]ACTIVAR PASE O LICENCIA[/color][/b]\n[size=11sp][color=#94a3b8]ID de este teléfono: {id_dev}[/color][/size]",
+                markup=True,
+                halign="center",
+                size_hint_y=None,
+                height=dp(44),
+            )
+        )
+        inp_clave = crear_campo_texto("Pega clave LIRIA-TRAB / PROMO / VIP...", altura=44)
+        self.tarjeta.add_widget(inp_clave)
+
+        def _activar(*a):
+            try:
+                from licencias import activar_con_clave
+                ok, msg = activar_con_clave(inp_clave.text.strip())
+                self._fijar_mensaje(msg, es_error=not ok)
+                if ok:
+                    Clock.schedule_once(lambda dt: self._entrar_con_animacion(perfil), 0.9)
+            except Exception as e:
+                self._fijar_mensaje(f"Error al validar clave: {e}")
+
+        b_act = BotonLiria("ACTIVAR Y ENTRAR", bg=C_ESMERALDA, height=dp(44))
+        b_act.bind(on_press=_activar)
+        self.tarjeta.add_widget(b_act)
+
+        b_vol = BotonLiria("Volver", bg=C_GRIS, height=dp(40))
+        b_vol.bind(on_press=lambda *a: self.construir_vista())
+        self.tarjeta.add_widget(b_vol)
+
+    def mostrar_panel_creador(self):
+        self.tarjeta.clear_widgets()
+        self.lbl_msg.text = ""
+
+        self.tarjeta.add_widget(
+            Label(
+                text="[b][size=16sp][color=#c084fc]BÓVEDA BIOMÉTRICA DEL CREADOR[/color][/size][/b]",
+                markup=True,
+                size_hint_y=None,
+                height=dp(32),
+            )
+        )
+
+        self.c_noms = crear_campo_texto("Tus DOS NOMBRES", altura=42)
+        self.c_apes = crear_campo_texto("Tus DOS APELLIDOS", altura=42)
+        self.c_ced = TextInput(
+            hint_text="Número de Cédula",
+            multiline=False,
+            input_filter="int",
+            size_hint_y=None,
+            height=dp(42),
+            padding=[dp(12), dp(10), dp(12), dp(10)],
+            background_normal="",
+            background_active="",
+            background_color=(0.10, 0.15, 0.25, 1),
+            foreground_color=(1, 1, 1, 1),
+            hint_text_color=(0.55, 0.65, 0.80, 1),
+        )
+        self.c_clv = TextInput(
+            hint_text="Clave Secreta de Creador",
+            password=True,
+            multiline=False,
+            size_hint_y=None,
+            height=dp(42),
+            padding=[dp(12), dp(10), dp(12), dp(10)],
+            background_normal="",
+            background_active="",
+            background_color=(0.10, 0.15, 0.25, 1),
+            foreground_color=(1, 1, 1, 1),
+            hint_text_color=(0.55, 0.65, 0.80, 1),
+        )
+
+        for w in (self.c_noms, self.c_apes, self.c_ced, self.c_clv):
+            self.tarjeta.add_widget(w)
+
+        b_ok = BotonLiria("VERIFICAR IDENTIDAD (ACCESO VIP)", bg=C_VIOLETA, height=dp(44), font_size="12sp")
+        b_ok.bind(on_press=lambda *a: self.verificar_creador(con_rostro=False))
+        self.tarjeta.add_widget(b_ok)
+
+        b_rf = BotonLiria("VERIFICAR + CALIBRAR ROSTRO IRIS", bg=C_CIAN, height=dp(44), font_size="12sp")
+        b_rf.bind(on_press=lambda *a: self.verificar_creador(con_rostro=True))
+        self.tarjeta.add_widget(b_rf)
+
+        b_vol = BotonLiria("Volver", bg=C_GRIS, height=dp(40), font_size="12sp")
+        b_vol.bind(on_press=lambda *a: self.construir_vista())
+        self.tarjeta.add_widget(b_vol)
+
+    def verificar_creador(self, con_rostro=False):
+        try:
+            from creador_vault import verificar_identidad_creador
+            from licencias import activar_con_clave, generar_clave_para_cliente, obtener_id_dispositivo
+        except Exception as e:
+            self._fijar_mensaje(f"Error cargando bóveda: {e}")
+            return
+
+        noms, apes, ced, clv = self.c_noms.text, self.c_apes.text, self.c_ced.text, self.c_clv.text
+        if not verificar_identidad_creador(noms, apes, ced, clv):
+            self._fijar_mensaje("Identidad de Creador no reconocida.")
+            return
+
+        try:
+            activar_con_clave(generar_clave_para_cliente(obtener_id_dispositivo(), "VIP"))
+        except Exception:
+            pass
+
+        nom_completo = f"{noms.strip().title()} {apes.strip().title()}"
+        perfil = guardar_perfil(nom_completo, "Liria AI Creador VIP", "Creador Supremo", "0000", es_creador=True)
+
+        if con_rostro:
+            self.escanear_rostro_camara(perfil, registrar=True)
+        else:
+            self._entrar_con_animacion(perfil)
+    def escanear_rostro_camara(self, perfil, registrar=False):
+        if platform == "android":
+            try:
+                from android.permissions import request_permissions, Permission
+                request_permissions([Permission.CAMERA])
+            except Exception:
+                pass
+
+        try:
+            from kivy.uix.camera import Camera
+            from creador_vault import registrar_rostro_creador, verificar_rostro_creador
+
+            self.tarjeta.clear_widgets()
+            titulo = "CALIBRACIÓN FACIAL IRIS" if registrar else "ESCANEO BIOMÉTRICO IRIS"
+            self.tarjeta.add_widget(
+                Label(
+                    text=f"[b][color=#00f0ff]{titulo}[/color][/b]\n[size=11sp][color=#cbd5e1]Ubica tu rostro dentro del aro biométrico con buena luz[/color][/size]",
+                    markup=True,
+                    halign="center",
+                    size_hint_y=None,
+                    height=dp(44),
+                )
+            )
+
+            try:
+                cam = Camera(index=1, resolution=(480, 480), play=True, size_hint_y=None, height=dp(260))
+            except Exception:
+                cam = Camera(index=0, resolution=(480, 480), play=True, size_hint_y=None, height=dp(260))
+            self.cam_activa = cam
+
+            def _dibujar_mira(*a):
+                cam.canvas.after.clear()
+                with cam.canvas.after:
+                    Color(0.0, 0.90, 1.0, 0.65)
+                    Line(circle=(cam.center_x, cam.center_y, min(cam.width, cam.height) * 0.34), width=dp(1.8))
+
+            cam.bind(pos=_dibujar_mira, size=_dibujar_mira)
+            self.tarjeta.add_widget(cam)
+
+            fila_b = GridLayout(cols=2, spacing=dp(8), size_hint_y=None, height=dp(44))
+            b_cap = BotonLiria("Capturar con Iris", bg=C_ESMERALDA, height=dp(44))
+            b_can = BotonLiria("Cancelar", bg=C_ROJO, height=dp(44))
+
+            def _ejecutar_captura(dt=0):
+                ruta_tmp = ruta_datos("rostro_iris_vivo.png")
+                cam.export_to_png(ruta_tmp)
+                self._liberar_camara()
+                if registrar:
+                    ok, msg = registrar_rostro_creador(ruta_tmp)
+                    self._fijar_mensaje(msg, es_error=not ok)
+                    if ok:
+                        Clock.schedule_once(lambda d: self._entrar_con_animacion(perfil), 0.8)
+                    else:
+                        self.construir_vista()
+                else:
+                    ok, pct = verificar_rostro_creador(ruta_tmp)
+                    if ok:
+                        self._fijar_mensaje(f"Iris: Identidad verificada ({pct}%).", es_error=False)
+                        Clock.schedule_once(lambda d: self._entrar_con_animacion(perfil), 0.5)
+                    else:
+                        self._fijar_mensaje(f"Coincidencia Iris insuficiente ({pct}%).")
+                        self.construir_vista()
+
+            def capturar(*a):
+                b_cap.disabled = True
+                self._fijar_mensaje("Iris: Enfocando y analizando...", es_error=False)
+                Clock.schedule_once(_ejecutar_captura, 0.35)
+
+            def cancelar(*a):
+                self._liberar_camara()
+                self.construir_vista()
+
+            b_cap.bind(on_press=capturar)
+            b_can.bind(on_press=cancelar)
+            fila_b.add_widget(b_cap)
+            fila_b.add_widget(b_can)
+            self.tarjeta.add_widget(fila_b)
+        except Exception as e:
+            self._liberar_camara()
+            self._fijar_mensaje(f"Cámara Iris no disponible ({type(e).__name__}); entrando...", es_error=False)
+            self._entrar_con_animacion(perfil)

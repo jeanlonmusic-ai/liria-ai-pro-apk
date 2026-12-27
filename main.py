@@ -85,11 +85,33 @@ class LiriaApp(App):
             self.raiz.clear_widgets()
 
             from ui_botones import BotonPro
-            from interfaz_pro_ui import mostrar_bienvenida_personalizada, crear_barra_navegacion_inferior
-            from fabrica_apps_creador import abrir_panel_creador_supremo
-            from negocio_ui_rapida import obtener_barra_resumen_vivo, abrir_centro_tactil_negocio
             from android_nativo import escuchar_voz_android
-            from conciencia_viva import obtener_pulso_vital
+
+            try:
+                from interfaz_pro_ui import crear_barra_navegacion_inferior
+            except Exception:
+                crear_barra_navegacion_inferior = lambda app: BoxLayout(size_hint_y=None, height=dp(1))
+
+            try:
+                from interfaz_pro_ui import mostrar_bienvenida_personalizada
+            except Exception:
+                mostrar_bienvenida_personalizada = lambda app: None
+
+            try:
+                from fabrica_apps_creador import abrir_panel_creador_supremo
+            except Exception:
+                abrir_panel_creador_supremo = lambda app: None
+
+            try:
+                from negocio_ui_rapida import obtener_barra_resumen_vivo, abrir_centro_tactil_negocio
+            except Exception:
+                obtener_barra_resumen_vivo = lambda: "[color=#10b981]Sistema Activo[/color]"
+                abrir_centro_tactil_negocio = lambda *a: None
+
+            try:
+                from conciencia_viva import obtener_pulso_vital
+            except Exception:
+                obtener_pulso_vital = lambda p: (None, None)
 
             self._obtener_barra_resumen_vivo = obtener_barra_resumen_vivo
             self._obtener_pulso_vital = obtener_pulso_vital

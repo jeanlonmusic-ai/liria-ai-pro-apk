@@ -33,9 +33,6 @@ android.accept_sdk_license = True
 # Usa la rama develop que corrige el error de pip (open_rich_spinner)
 p4a.branch = develop
 
-# Usa tu carpeta local de recetas (evita el fallo de Clang en libthorvg)
-p4a.local_recipes = ./p4a-recipes
-
 [buildozer]
 log_level = 2
 warn_on_root = 0

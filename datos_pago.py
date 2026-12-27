@@ -1,7 +1,13 @@
-import os, json, time, urllib.request
-from urls_config import URL_BCV_OFICIAL
+import os, json, time, ssl, urllib.request
+from rutas_sistema import ruta_datos, registrar_error_silencioso
 
-ARCHIVO_METODOS_EXTRA = "metodos_pago_extra.json"
+try:
+    from urls_config import URL_BCV_OFICIAL
+except Exception:
+    URL_BCV_OFICIAL = "https://ve.dolarapi.com/v1/dolares/oficial"
+
+ARCHIVO_METODOS_EXTRA = ruta_datos("metodos_pago_extra.json")
+ARCHIVO_CACHE_BCV = ruta_datos("tasa_bcv_cache.json")
 
 PAGO_DATA = {
     "banco": "Venezolano de Crédito",
@@ -39,26 +45,62 @@ def eliminar_metodo_pago(nombre):
         return f"Método de pago '{clave}' eliminado."
     return f"No encontré el método '{nombre}'."
 
+def _extraer_valor_tasa(data):
+    if isinstance(data, dict):
+        for clave in ("promedio", "venta", "compra", "precio", "price", "usd", "bcv"):
+            val = data.get(clave)
+            if isinstance(val, (int, float)) and float(val) > 0:
+                return float(val)
+            if isinstance(val, dict):
+                sub = _extraer_valor_tasa(val)
+                if sub > 0:
+                    return sub
+    return 0.0
+
 def obtener_tasa_bcv_segura():
     ahora = time.time()
     cache_tasa = 0.0
-    if os.path.exists("tasa_bcv_cache.json"):
+    if os.path.exists(ARCHIVO_CACHE_BCV):
         try:
-            d = json.load(open("tasa_bcv_cache.json", "r", encoding="utf-8"))
+            with open(ARCHIVO_CACHE_BCV, "r", encoding="utf-8") as f:
+                d = json.load(f)
             cache_tasa = float(d.get("tasa", 0))
             if cache_tasa > 0 and (ahora - float(d.get("ts", 0))) < 1800:
                 return cache_tasa
         except Exception:
             pass
-    try:
-        req = urllib.request.Request(URL_BCV_OFICIAL, headers={"User-Agent": "LiriaAI/2.0"})
-        with urllib.request.urlopen(req, timeout=5) as r:
-            tasa = float(json.loads(r.read().decode("utf-8")).get("promedio", 0))
-            if tasa > 0:
-                json.dump({"tasa": tasa, "ts": ahora}, open("tasa_bcv_cache.json", "w", encoding="utf-8"))
-                return tasa
-    except Exception:
-        pass
+
+    ctx_ssl = ssl._create_unverified_context()
+    fuentes = [
+        URL_BCV_OFICIAL,
+        "https://ve.dolarapi.com/v1/dolares/oficial",
+        "https://pydolarve.org",
+    ]
+    vistos = set()
+    for url in fuentes:
+        if not url or url in vistos:
+            continue
+        vistos.add(url)
+        try:
+            req = urllib.request.Request(
+                url,
+                headers={"User-Agent": "Mozilla/5.0 LiriaAI/2.0", "Accept": "application/json"}
+            )
+            with urllib.request.urlopen(req, timeout=7, context=ctx_ssl) as r:
+                raw = json.loads(r.read().decode("utf-8"))
+                tasa = _extraer_valor_tasa(raw)
+                if tasa <= 0 and isinstance(raw, dict) and "monitors" in raw:
+                    tasa = _extraer_valor_tasa(raw["monitors"].get("bcv", {}))
+                if tasa > 0:
+                    try:
+                        with open(ARCHIVO_CACHE_BCV, "w", encoding="utf-8") as f:
+                            json.dump({"tasa": tasa, "ts": ahora}, f)
+                    except Exception:
+                        pass
+                    return tasa
+        except Exception as e:
+            registrar_error_silencioso(f"BCV_FETCH:{url}", e)
+
     return cache_tasa
 
 def obtener_monto_bs():

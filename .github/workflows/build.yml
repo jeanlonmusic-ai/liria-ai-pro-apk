@@ -47,12 +47,6 @@ jobs:
           pip install pillow
           python generar_identidad_visual.py
 
-      - name: Preparar y blindar entorno Android
-        run: python preparar_entorno_android.py
-
-      - name: Ejecutar Blindaje Total Maestro
-        run: python blindaje_total_apk.py
-
       - name: Compilar APK con Buildozer
         run: |
           set -o pipefail

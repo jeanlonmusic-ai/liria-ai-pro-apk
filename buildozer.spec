@@ -4,7 +4,7 @@ package.name = liria1000x
 package.domain = org.liria.autonoma
 source.dir = .
 source.include_exts = py,png,jpg,kv,atlas,json,npz
-source.exclude_dirs = tests, bin, .git, .github, .buildozer, backup_urls_fix, cuarentena_virus, boveda_respaldo_cliente, build_apk_blindado, tmp_liria, salidas_liria
+source.exclude_dirs = tests, bin, .git, .github, .buildozer, backup_urls_fix, cuarentena_virus, boveda_respaldo_cliente, build_apk_blindado, tmp_liria, salidas_liria, p4a-recipes
 source.exclude_patterns = fix_*.py, reparar_*.py, adaptar_*.py, solucionar_*.py, proteger_codigo.py, generar_identidad_visual.py, *.md, LICENSE
 version = 1.0.8
 
@@ -32,8 +32,9 @@ android.accept_sdk_license = True
 # --- CONFIGURACIÓN DE PYTHON-FOR-ANDROID (P4A) ---
 # Usa la rama develop que corrige el error de pip (open_rich_spinner)
 p4a.branch = develop
-# Evita el error conocido de compilación de libtheora en p4a develop
-p4a.extra_args = --blacklist=libtheora,libthorvg
+
+# Usa tu carpeta local de recetas (evita el fallo de Clang en libthorvg)
+p4a.local_recipes = ./p4a-recipes
 
 [buildozer]
 log_level = 2

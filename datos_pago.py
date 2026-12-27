@@ -131,4 +131,4 @@ def obtener_texto_copiar_pago():
     extras = cargar_metodos_extra()
     return f"{base} || {' | '.join(f'{k}: {v}' for k, v in extras.items())}" if extras else base
 
-INFO_PAGO = obtener_texto_pago_completo()
+INFO_PAGO = ""

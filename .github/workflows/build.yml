@@ -1,4 +1,5 @@
 name: Compilar Liria APK
+
 on:
   push:
     branches: [ main, master ]
@@ -7,6 +8,9 @@ on:
 jobs:
   build:
     runs-on: ubuntu-24.04
+    env:
+      PIP_NO_BUILD_ISOLATION: "1"
+
     steps:
       - name: Descargar codigo
         uses: actions/checkout@v5
@@ -18,17 +22,16 @@ jobs:
 
       - name: Liberar espacio en disco
         run: |
-          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost /usr/local/lib/android
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost /usr/local/lib/android/sdk
           sudo apt-get clean
 
       - name: Instalar dependencias Android
         run: |
           sudo apt-get update
-          sudo apt-get install -y git zip unzip openjdk-17-jdk autoconf libtool libltdl-dev pkg-config zlib1g-dev libncurses-dev libtinfo6 cmake libffi-dev libssl-dev automake
+          sudo apt-get install -y git zip unzip openjdk-17-jdk autoconf libtool libltdl-dev pkg-config zlib1g-dev libncurses-dev cmake libffi-dev libssl-dev libtinfo6
           sudo ln -sf /usr/lib/x86_64-linux-gnu/libtinfo.so.6 /usr/lib/x86_64-linux-gnu/libtinfo.so.5
-          /usr/bin/python3 -m pip install legacy-cgi --break-system-packages || true
           python -m pip install --upgrade pip==24.2 "setuptools<70" wheel
-          python -m pip install buildozer "cython==0.29.36" "virtualenv<20.27.0"
+          python -m pip install buildozer "cython==0.29.36" "virtualenv<20.27.0" hatchling flit_core packaging tomli meson-python ninja
 
       - name: Instalar Android SDK Build-Tools 34.0.0
         run: |
@@ -37,7 +40,7 @@ jobs:
           unzip -q cmdtools.zip -d ~/.buildozer/android/platform/android-sdk/cmdline-tools
           mv ~/.buildozer/android/platform/android-sdk/cmdline-tools/cmdline-tools ~/.buildozer/android/platform/android-sdk/cmdline-tools/latest
           rm -f cmdtools.zip
-          ln -s ~/.buildozer/android/platform/android-sdk/cmdline-tools/latest ~/.buildozer/android/platform/android-sdk/tools
+          ln -s ~/.buildozer/android/platform/android-sdk/cmdline-tools/latest ~/.buildozer/android/platform/android-sdk/cmdline-tools/11.0 || true
           yes | ~/.buildozer/android/platform/android-sdk/cmdline-tools/latest/bin/sdkmanager --sdk_root=$HOME/.buildozer/android/platform/android-sdk "platform-tools" "platforms;android-34" "build-tools;34.0.0"
 
       - name: Generar icono y pantalla de carga de Liria

@@ -1,4 +1,4 @@
-import os, re, datetime
+import os, re
 
 def _carpeta_salida(sub):
     base = "/sdcard/Download/Liria_AI" if os.path.exists("/sdcard/Download") else "salidas_liria"
@@ -56,19 +56,20 @@ if __name__ == "__main__":
     return f"VIDEOJUEGO AAA '{nom}' CREADO en {ruta}"
 
 def crear_anime_top1(titulo, tematica="Acción Sobrenatural y Ciencia Ficción"):
-    slug = re.sub(r"[^a-zA-Z0-9]", "_", titulo.strip().lower()).strip("_") or "anime_top1_liria"
     nom = titulo.strip().title() or "Crónicas de Liria: Ascensión"
-    ruta = os.path.join(_carpeta_salida("Anime_Top1"), slug)
-    os.makedirs(ruta, exist_ok=True)
-    guion = f"# PRODUCCIÓN ANIME TOP 1: {nom.upper()}\nDirector: Jean Loundry | Género: {tematica}\n## EPISODIO 1: EL DESPERTAR DEL NÚCLEO\n"
-    open(os.path.join(ruta, "Episodio_01_Guion_Master.md"), "w", encoding="utf-8").write(guion)
-    return f"PRODUCCIÓN ANIME TOP 1 '{nom}' CREADA en {ruta}"
+    try:
+        from liria_anime_studio_50x import generar_anime_rapido
+        return generar_anime_rapido(nom, formato="vertical")
+    except Exception as e:
+        return f"Aviso Anime Top 1: {e}"
 
 def crear_manga_top1_liria(titulo, estilo="Shonen / Seinen Oscuro"):
-    slug = re.sub(r"[^a-zA-Z0-9]", "_", titulo.strip().lower()).strip("_") or "manga_top1_liria"
     nom = titulo.strip().title() or "Liria: Código Infinito"
-    ruta = os.path.join(_carpeta_salida("Manga_Top1"), slug)
-    os.makedirs(ruta, exist_ok=True)
-    cap = f"# MANGA TOP 1: {nom.upper()} (CAPÍTULO 1)\nAutor: Jean Loundry & Liria AI | Estilo: {estilo}\n"
-    open(os.path.join(ruta, "Capitulo_01_Storyboard.md"), "w", encoding="utf-8").write(cap)
-    return f"MANGA TOP 1 '{nom}' CREADO en {ruta}"
+    try:
+        from liria_mangaka_memoria import crear_o_mejorar_capitulo
+        ruta_pag, dir_cap = crear_o_mejorar_capitulo(num_capitulo=1, num_paginas=1, tema_custom=nom)
+        if ruta_pag and os.path.exists(ruta_pag):
+            return f"IMG_MANGA::{ruta_pag}::Manga Top 1 '{nom}' creado en {dir_cap}."
+    except Exception as e:
+        return f"Aviso Manga Top 1: {e}"
+    return f"MANGA TOP 1 '{nom}' generado."

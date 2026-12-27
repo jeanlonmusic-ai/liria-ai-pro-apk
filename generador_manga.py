@@ -59,7 +59,6 @@ def _arte_procedural_manga(w, h, semilla, modo="accion"):
     px, py = w // 2, int(h * 0.56)
     escala = min(w, h) / 420.0
     sw = int(90 * escala)
-    sh = int(140 * escala)
 
     # Capa y bufanda
     d.polygon([(px - sw, h), (px + sw, h), (px + int(sw * 0.6), py), (px - int(sw * 0.6), py)], fill=(12, 15, 24), outline=color_aura, width=2)
@@ -92,6 +91,7 @@ def _arte_procedural_manga(w, h, semilla, modo="accion"):
         d.ellipse([rx, ry, rx + 4, ry + 4], fill=color_aura)
 
     return ImageEnhance.Contrast(img).enhance(1.15)
+
 def _obtener_ilustracion(prompt_en, w, h, semilla, modo_respaldo="accion"):
     url = f"https://pollinations.ai{urllib.parse.quote(prompt_en)}?width={w}&height={h}&seed={semilla}&model=flux&nologo=true"
     try:

@@ -9,7 +9,7 @@ source.exclude_patterns = fix_*.py, reparar_*.py, adaptar_*.py, solucionar_*.py,
 version = 1.0.8
 
 # Se agrega openssl y sqlite3 para asegurar HTTPS y peticiones de red sin fallos en Android
-requirements = python3,kivy==2.3.0,numpy==v1.26.4,pillow,requests,urllib3,certifi,openssl,sqlite3,android,pyjnius,plyer,wikipedia,beautifulsoup4,edge-tts,aiohttp
+requirements = python3,kivy==2.2.1,numpy==v1.26.4,pillow,requests,urllib3,certifi,openssl,sqlite3,android,pyjnius,plyer,wikipedia,beautifulsoup4,edge-tts,aiohttp
 
 orientation = portrait
 services = liriaservice:servicio_liria.py

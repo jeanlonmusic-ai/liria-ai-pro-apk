@@ -66,27 +66,28 @@ obtener_id_dispositivo = _importar_seguro("licencias", "obtener_id_dispositivo",
 procesar_anime_studio_50x = _importar_seguro("liria_anime_studio_50x", "procesar_anime_studio_50x")
 procesar_voces_anime = _importar_seguro("liria_voces_anime", "procesar_voces_anime")
 procesar_mangaka_memoria = _importar_seguro("liria_mangaka_memoria", "procesar_mangaka_memoria")
+abrir_app_android = _importar_seguro("android_nativo", "abrir_app_android")
+linterna_android = _importar_seguro("android_nativo", "linterna_android")
 
-def cargar_modelo():
+def cargar_modelo(forzar_reentrenar=False):
     global _MODELO_CACHE
+    if forzar_reentrenar:
+        _MODELO_CACHE = None
     if _MODELO_CACHE is not None:
         return _MODELO_CACHE
 
     ruta_modelo = ruta_datos("modelo_asistente.npz")
-    ruta_local = "modelo_asistente.npz"
+    ruta_local = os.path.join(BASE_INTERNA, "modelo_asistente.npz")
+
+    if forzar_reentrenar or (not os.path.exists(ruta_modelo) and not os.path.exists(ruta_local)):
+        entrenar()
 
     if os.path.exists(ruta_modelo):
-        datos = np.load(ruta_modelo)
+        datos = np.load(ruta_modelo, allow_pickle=False)
     elif os.path.exists(ruta_local):
-        datos = np.load(ruta_local)
+        datos = np.load(ruta_local, allow_pickle=False)
     else:
-        cwd_anterior = os.getcwd()
-        try:
-            os.chdir(BASE_INTERNA)
-            entrenar()
-        finally:
-            os.chdir(cwd_anterior)
-        datos = np.load(ruta_modelo)
+        raise FileNotFoundError("No se pudo generar ni encontrar modelo_asistente.npz")
 
     _MODELO_CACHE = (
         datos["W1"],
@@ -112,6 +113,7 @@ def predecir_intencion(texto):
     except Exception as e:
         registrar_error_silencioso("RED_NEURONAL:predecir_intencion", e)
         return "desconocida", 0.0
+
 def _enrutar_por_intencion(intencion, confianza, texto_usuario, perfil=None):
     if confianza < 0.65:
         return None
@@ -132,11 +134,18 @@ def responder_comando(texto_usuario, historial_chat="", perfil=None):
     low_in = texto_usuario.strip().lower()
     id_dev = obtener_id_dispositivo()
 
-    # Comandos secretos de auditoría del creador
+    # Comandos secretos de auditoría y mantenimiento del creador
     if low_in in ["ver log errores", "ver errores internos", "diagnostico ia"]:
         return leer_log_errores()
     if low_in in ["limpiar log errores", "borrar log errores"]:
         return limpiar_log_errores()
+    if low_in in ["reentrenar ia", "entrenar red neuronal", "actualizar red neuronal"]:
+        try:
+            cargar_modelo(forzar_reentrenar=True)
+            return "Red neuronal reentrenada y cargada en memoria con éxito."
+        except Exception as e:
+            registrar_error_silencioso("REENTRENAR_IA", e)
+            return f"No se pudo reentrenar el modelo: {e}"
 
     frases_dolar = [
         "tasa bcv", "precio dolar", "precio del dolar",
@@ -155,6 +164,11 @@ def responder_comando(texto_usuario, historial_chat="", perfil=None):
 
     if "estado biometria" in low_in or "estado doble biometria" in low_in:
         return estado_doble_biometria()
+
+    if any(p in low_in for p in ["enciende la linterna", "encender linterna", "prende la linterna"]):
+        return linterna_android(True)
+    if any(p in low_in for p in ["apaga la linterna", "apagar linterna"]):
+        return linterna_android(False)
 
     try:
         r_ego = registrar_evolucion_mental(texto_usuario)
@@ -197,6 +211,11 @@ def responder_comando(texto_usuario, historial_chat="", perfil=None):
         except Exception as e:
             registrar_error_silencioso(nombre_mod, e)
 
+    if low_in.startswith(("abre ", "abrir ", "inicia ", "ejecuta ")):
+        res_app = abrir_app_android(low_in)
+        if res_app:
+            return res_app
+
     # 2. Enrutamiento neuronal si el usuario escribió en lenguaje natural
     intencion, confianza = predecir_intencion(texto_usuario)
     r_neuronal = _enrutar_por_intencion(intencion, confianza, texto_usuario, perfil)
@@ -204,12 +223,18 @@ def responder_comando(texto_usuario, historial_chat="", perfil=None):
         return r_neuronal
 
     if any(p in low_in for p in ["autodesarrollate", "autodesarróllate", "evoluciona", "estudia por tu cuenta"]):
-        return humanizar_respuesta(ejecutar_autodesarrollo(), texto_usuario)
+        try:
+            return humanizar_respuesta(ejecutar_autodesarrollo(), texto_usuario)
+        except Exception as e:
+            registrar_error_silencioso("autodesarrollo", e)
 
-    if es_pregunta_o_consulta(texto_usuario):
-        resp_q = responder_pregunta(texto_usuario)
-        if resp_q:
-            return humanizar_respuesta(resp_q, texto_usuario)
+    try:
+        if es_pregunta_o_consulta(texto_usuario):
+            resp_q = responder_pregunta(texto_usuario)
+            if resp_q:
+                return humanizar_respuesta(resp_q, texto_usuario)
+    except Exception as e:
+        registrar_error_silencioso("respondedor", e)
 
     for nombre_red, red in (
         ("red_companera_liria", consultar_red_companera),
@@ -231,3 +256,4 @@ def responder_comando(texto_usuario, historial_chat="", perfil=None):
         registrar_error_silencioso("cerebro_humano_liria", e)
 
     return humanizar_respuesta(conversar_local(texto_usuario), texto_usuario)
+

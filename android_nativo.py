@@ -4,6 +4,7 @@ from kivy.utils import platform
 _tts_engine = None
 _tts_listo = False
 _tts_cola = []
+_tts_listener_ref = None
 
 def _registrar_error_nativo(origen, err):
     try:
@@ -26,29 +27,21 @@ def _limpiar_texto_voz(texto):
     t = re.sub(r"\s+", " ", t).strip()
     return t[:260]
 
-def inicializar_tts_android():
-    global _tts_engine, _tts_listo
-    if platform != "android":
-        return
-    if _tts_engine is not None:
-        return
+if platform == "android":
     try:
-        from jnius import autoclass, PythonJavaClass, java_method
-        from android.runnable import run_on_ui_thread
+        from jnius import PythonJavaClass, java_method
 
-        PythonActivity = autoclass("org.kivy.android.PythonActivity")
-        TextToSpeech = autoclass("android.speech.tts.TextToSpeech")
-        Locale = autoclass("java.util.Locale")
-
-        class TTSInitListener(PythonJavaClass):
+        class _TTSInitListener(PythonJavaClass):
             __javainterfaces__ = ["android/speech/tts/TextToSpeech$OnInitListener"]
             __javacontext__ = "app"
 
             @java_method("(I)V")
             def onInit(self, status):
                 global _tts_listo, _tts_engine, _tts_cola
-                if status == TextToSpeech.SUCCESS and _tts_engine is not None:
+                if status == 0 and _tts_engine is not None:
                     try:
+                        from jnius import autoclass
+                        Locale = autoclass("java.util.Locale")
                         res = _tts_engine.setLanguage(Locale("es", "VE"))
                         if res < 0:
                             res = _tts_engine.setLanguage(Locale("es", "ES"))
@@ -65,12 +58,27 @@ def inicializar_tts_android():
                         _hablar_ahora(msg)
                 else:
                     _registrar_error_nativo("tts_onInit", f"Fallo al iniciar TTS status={status}")
+    except Exception as e:
+        _registrar_error_nativo("clase_TTSInitListener", e)
+
+def inicializar_tts_android():
+    global _tts_engine, _tts_listo, _tts_listener_ref
+    if platform != "android":
+        return
+    if _tts_engine is not None:
+        return
+    try:
+        from jnius import autoclass
+        from android.runnable import run_on_ui_thread
+
+        PythonActivity = autoclass("org.kivy.android.PythonActivity")
+        TextToSpeech = autoclass("android.speech.tts.TextToSpeech")
 
         @run_on_ui_thread
         def _crear_tts():
             global _tts_engine, _tts_listener_ref
             try:
-                _tts_listener_ref = TTSInitListener()
+                _tts_listener_ref = _TTSInitListener()
                 actividad = PythonActivity.mActivity
                 _tts_engine = TextToSpeech(actividad.getApplicationContext(), _tts_listener_ref)
             except Exception as e:
@@ -87,11 +95,13 @@ def _hablar_ahora(texto_limpio):
         from jnius import autoclass
         from android.runnable import run_on_ui_thread
         TextToSpeech = autoclass("android.speech.tts.TextToSpeech")
+        Bundle = autoclass("android.os.Bundle")
 
         @run_on_ui_thread
         def _ejecutar_speak():
             try:
-                _tts_engine.speak(texto_limpio, TextToSpeech.QUEUE_FLUSH, None, "liria_utterance")
+                params = Bundle()
+                _tts_engine.speak(texto_limpio, TextToSpeech.QUEUE_FLUSH, params, "liria_utterance")
             except Exception:
                 try:
                     _tts_engine.speak(texto_limpio, TextToSpeech.QUEUE_FLUSH, None)

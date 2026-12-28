@@ -61,7 +61,6 @@ jobs:
           python3 arreglar_entorno.py
           yes | buildozer -v android debug 2>&1 | tee build.log
 
-      
       - name: Mostrar solo errores en pantalla
         if: failure()
         run: |

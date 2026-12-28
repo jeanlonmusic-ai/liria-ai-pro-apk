@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   compilar_y_filtrar:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-22.04
 
     steps:
       - name: Descargar código
@@ -19,7 +19,7 @@ jobs:
       - name: Configurar Python
         uses: actions/setup-python@v5
         with:
-          python-version: '3.11.9'
+          python-version: '3.11'
 
       - name: Instalar dependencias de Buildozer
         run: |
@@ -37,7 +37,11 @@ jobs:
         if: always()
         run: |
           echo "=== REPORTE DE ERRORES ($(date)) ===" > solo_errores.log
-          grep -iE "error:|exception|traceback|fatal|failed|command failed|modulenotfounderror|syntaxerror|importerror" build_completo.log -C 3 >> solo_errores.log || echo "No se encontraron errores evidentes." >> solo_errores.log
+          if [ -f build_completo.log ]; then
+            grep -iE "error:|exception|traceback|fatal|failed|command failed|modulenotfounderror|syntaxerror|importerror" build_completo.log -C 3 >> solo_errores.log || echo "No se encontraron errores evidentes." >> solo_errores.log
+          else
+            echo "Buildozer no llegó a ejecutarse porque falló un paso anterior." >> solo_errores.log
+          fi
 
       - name: Subir archivo solo_errores.log al repositorio
         if: always()

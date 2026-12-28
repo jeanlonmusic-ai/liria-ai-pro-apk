@@ -35,6 +35,9 @@ jobs:
           sudo ln -sf /usr/lib/x86_64-linux-gnu/libtinfo.so.6 /usr/lib/x86_64-linux-gnu/libtinfo.so.5
           python -m pip install --upgrade "pip==24.2" "setuptools==69.5.1" "wheel==0.43.0"
           python -m pip install buildozer "cython==0.29.36" "virtualenv==20.26.6" hatchling
+          rm -rf ~/.local/share/virtualenv
+          mkdir -p /tmp/wheels_limpios
+          pip download "pip==24.2" "setuptools==69.5.1" "wheel==0.43.0" -d /tmp/wheels_limpios
 
       - name: Instalar Android SDK Build-Tools 34.0.0
         run: |
@@ -56,6 +59,10 @@ jobs:
         env:
           VIRTUALENV_DOWNLOAD: "false"
           VIRTUALENV_NO_DOWNLOAD: "1"
+          VIRTUALENV_EXTRA_SEARCH_DIR: "/tmp/wheels_limpios"
+          VIRTUALENV_PIP: "24.2"
+          VIRTUALENV_SETUPTOOLS: "69.5.1"
+          VIRTUALENV_WHEEL: "0.43.0"
         run: |
           sed -i 's/android.ndk = 25b/android.ndk = 26b/g' buildozer.spec
           sed -i 's/,wikipedia//g' buildozer.spec

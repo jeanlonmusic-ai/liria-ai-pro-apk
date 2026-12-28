@@ -1,39 +1,44 @@
-=== REPORTE DE ERRORES (Mon Dec 28 09:06:01 UTC 2026) ===
---- ÚLTIMAS 35 LÍNEAS DEL FALLO ---
-  system-images;android-36-ext19;google_apis;x86_64                               | 1                 | Google APIs Intel x86_64 Atom System Image                        
-  system-images;android-36-ext19;google_apis_playstore;arm64-v8a                  | 1                 | Google Play ARM 64 v8a System Image                               
-  system-images;android-36-ext19;google_apis_playstore;x86_64                     | 1                 | Google Play Intel x86_64 Atom System Image                        
-  system-images;android-36;android-tv;arm64-v8a                                   | 4                 | Android TV ARM 64 v8a System Image                                
-  system-images;android-36;android-tv;x86                                         | 4                 | Android TV Intel x86 Atom System Image                            
-  system-images;android-36;android-tv;x86_64                                      | 4                 | Android TV Intel x86_64 Atom System Image                         
-  system-images;android-36;android-wear-signed;arm64-v8a                          | 1                 | Wear OS 6.0 ARM 64 v8a System Image (signed)                      
-  system-images;android-36;android-wear-signed;x86_64                             | 1                 | Wear OS 6.0 Intel x86_64 Atom System Image (signed)               
-  system-images;android-36;aosp_atd;arm64-v8a                                     | 1                 | AOSP ATD ARM 64 System Image                                      
-  system-images;android-36;aosp_atd;x86_64                                        | 1                 | AOSP ATD Intel x86_64 Atom System Image                           
-  system-images;android-36;default;arm64-v8a                                      | 2                 | ARM 64 v8a System Image                                           
-  system-images;android-36;default;x86_64                                         | 2                 | Intel x86_64 Atom System Image                                    
-  system-images;android-36;google-tv-ps16k;arm64-v8a                              | 4                 | 16 KB Page Size Google TV ARM 64 v8a System Image                 
-  system-images;android-36;google-tv-ps16k;x86_64                                 | 4                 | 16 KB Page Size Google TV Intel x86_64 Atom System Image          
-  system-images;android-36;google-tv;arm64-v8a                                    | 4                 | Google TV ARM 64 v8a System Image                                 
-  system-images;android-36;google-tv;x86                                          | 4                 | Google TV Intel x86 Atom System Image                             
-  system-images;android-36;google-tv;x86_64                                       | 4                 | Google TV Intel x86_64 Atom System Image                          
-  system-images;android-36;google_apis;arm64-v8a                                  | 7                 | Google APIs ARM 64 v8a System Image                               
-  system-images;android-36;google_apis;x86_64                                     | 7                 | Google APIs Intel x86_64 Atom System Image                        
-  system-images;android-36;google_apis_playstore;arm64-v8a                        | 7                 | Google Play ARM 64 v8a System Image                               
-  system-images;android-36;google_apis_playstore;x86_64                           | 7                 | Google Play Intel x86_64 Atom System Image                        
-  system-images;android-36;google_apis_playstore_ps16k;arm64-v8a                  | 7                 | 16 KB Page Size Google Play ARM 64 v8a System Image               
-  system-images;android-36;google_apis_playstore_ps16k;x86_64                     | 7                 | 16 KB Page Size Google Play Intel x86_64 Atom System Image        
-  system-images;android-36;google_apis_ps16k;arm64-v8a                            | 7                 | 16 KB Page Size Google APIs ARM 64 v8a System Image               
-  system-images;android-36;google_apis_ps16k;x86_64                               | 7                 | 16 KB Page Size Google APIs Intel x86_64 Atom System Image        
-  system-images;android-36;google_atd;arm64-v8a                                   | 1                 | Google APIs ATD ARM 64 System Image                               
-  system-images;android-36;google_atd;x86_64                                      | 1                 | Google APIs ATD Intel x86_64 Atom System Image                    
-
-Loading package information...                                                  Loading local repository...                                                     [                                       ] 3% Loading local repository...        [                                       ] 3% Fetch remote repository...         [=                                      ] 3% Fetch remote repository...         [=                                      ] 4% Fetch remote repository...         [=                                      ] 5% Fetch remote repository...         [==                                     ] 5% Fetch remote repository...         [==                                     ] 6% Fetch remote repository...         [==                                     ] 7% Fetch remote repository...         [===                                    ] 8% Fetch remote repository...         [===                                    ] 8% Computing updates...               [===                                    ] 10% Computing updates...                                                                                              Warning: Failed to find package build-tools;38.0.0rc2
-[===                                    ] 10% Computing updates...              # Run (expect) ['/home/runner/.buildozer/android/platform/android-sdk/tools/bin/sdkmanager', '--sdk_root=/home/runner/.buildozer/android/platform/android-sdk', 'build-tools;38.0.0rc2']
-# Cwd /home/runner/.buildozer/android/platform/android-sdk
-# Check that aidl can be executed
-# build-tools folder not found /home/runner/.buildozer/android/platform/android-sdk/build-tools
-# Search for Aidl
-# Aidl not found, please install it.
+=== REPORTE DE ERRORES (Mon Dec 28 09:22:25 UTC 2026) ===
+--- ÚLTIMAS 40 LÍNEAS DEL FALLO ---
+# Ensure build layout
+# Create directory /home/runner/.buildozer/cache
+# Create directory /home/runner/work/liria-ai-pro-apk/liria-ai-pro-apk/.buildozer
+# Create directory /home/runner/work/liria-ai-pro-apk/liria-ai-pro-apk/bin
+# Create directory /home/runner/work/liria-ai-pro-apk/liria-ai-pro-apk/.buildozer/applibs
+# Create directory /home/runner/.buildozer/android/platform/android/platform
+# Create directory /home/runner/work/liria-ai-pro-apk/liria-ai-pro-apk/.buildozer/android/platform
+# Create directory /home/runner/work/liria-ai-pro-apk/liria-ai-pro-apk/.buildozer/android/app
+# Check configuration tokens
+# Preparing build
+# Check requirements for android
+# Search for Git (git)
+#  -> found at /usr/bin/git
+# Search for Cython (cython)
+#  -> found at /opt/hostedtoolcache/Python/3.11.18/x64/bin/cython
+# Search for Java compiler (javac)
+#  -> found at /usr/lib/jvm/temurin-11-jdk-amd64/bin/javac
+# Search for Java keytool (keytool)
+#  -> found at /usr/lib/jvm/temurin-11-jdk-amd64/bin/keytool
+# Install platform
+# Run 'git clone -b develop --single-branch https://github.com/kivy/python-for-android.git python-for-android' ...
+# Cwd /home/runner/work/liria-ai-pro-apk/liria-ai-pro-apk/.buildozer/android/platform
+# Run '/opt/hostedtoolcache/Python/3.11.18/x64/bin/python -m pip install -q --user appdirs colorama>=0.3.3 jinja2 sh>=2, <3.0; sys_platform!="win32" meson ninja build toml packaging setuptools wheel>=0.43,<0.49' ...
+# Cwd None
+# Android ANT is missing, downloading
+# Downloading https://archive.apache.org/dist/ant/binaries/apache-ant-1.9.4-bin.tar.gz
+# Extracting apache-ant-1.9.4-bin.tar.gz to /home/runner/.buildozer/android/platform/apache-ant-1.9.4
+# Apache ANT installation done.
+# Android SDK found at /home/runner/.buildozer/android/platform/android-sdk
+# Recommended android's NDK version by p4a is: 28c
+# Android NDK is missing, downloading
+# Downloading https://dl.google.com/android/repository/android-ndk-r26b-linux.zip
+# Unpacking Android NDK
+# Extracting android-ndk-r26b-linux.zip to /home/runner/.buildozer/android/platform
+# Run 'unzip -q /home/runner/.buildozer/android/platform/android-ndk-r26b-linux.zip' ...
+# Cwd /home/runner/.buildozer/android/platform
+# Rename /home/runner/.buildozer/android/platform/android-ndk-r26b to /home/runner/.buildozer/android/platform/android-ndk-r26b
+# Android NDK installation done.
+# Installing/updating SDK platform tools if necessary
+# sdkmanager path "/home/runner/.buildozer/android/platform/android-sdk/tools/bin/sdkmanager" does not exist, sdkmanager is not installed
 
 --- PALABRAS CLAVE DE ERROR ---

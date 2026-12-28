@@ -1,49 +1,48 @@
-=== REPORTE DE ERRORES (Mon Dec 28 10:14:24 UTC 2026) ===
---- ÚLTIMAS 40 LÍNEAS DEL FALLO ---
-#     XDG_RUNTIME_DIR = '/run/user/1001'
-#     AZURE_EXTENSION_DIR = '/opt/az/azcliextensions'
-#     GOROOT_1_26_X64 = '/opt/hostedtoolcache/go/1.26.12/x64'
-#     GITHUB_REPOSITORY = 'jeanlonmusic-ai/liria-ai-pro-apk'
-#     Python2_ROOT_DIR = '/opt/hostedtoolcache/Python/3.11.18/x64'
-#     ANDROID_NDK_ROOT = '/usr/local/lib/android/sdk/ndk/27.3.13750724'
-#     CHROME_BIN = '/usr/bin/google-chrome'
-#     GITHUB_RETENTION_DAYS = '90'
-#     JOURNAL_STREAM = '8:10678'
-#     RUNNER_WORKSPACE = '/home/runner/work/liria-ai-pro-apk'
-#     LEIN_HOME = '/usr/local/lib/lein'
-#     LEIN_JAR = '/usr/local/lib/lein/self-installs/leiningen-2.13.1-standalone.jar'
-#     GITHUB_ACTION_REPOSITORY = ''
-#     HCA_CLOUD_PROVIDER = 'azure'
-#     PATH = '/home/runner/.buildozer/android/platform/apache-ant-1.9.4/bin:/opt/hostedtoolcache/Python/3.11.18/x64/bin:/opt/hostedtoolcache/Python/3.11.18/x64:/snap/bin:/home/runner/.local/bin:/opt/pipx_bin:/home/runner/.cargo/bin:/home/runner/.config/composer/vendor/bin:/usr/local/.ghcup/bin:/home/runner/.dotnet/tools:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin'
-#     GITHUB_BASE_REF = ''
-#     GHCUP_INSTALL_BASE_PREFIX = '/usr/local'
-#     CI = 'true'
-#     SWIFT_PATH = '/usr/share/swift/usr/bin'
-#     ImageOS = 'ubuntu22'
-#     GITHUB_REPOSITORY_OWNER = 'jeanlonmusic-ai'
-#     GITHUB_HEAD_REF = ''
-#     GITHUB_ACTION_REF = ''
-#     ENABLE_RUNNER_TRACING = 'true'
-#     GITHUB_WORKFLOW = 'Extraer Solo Errores de Buildozer'
-#     DEBIAN_FRONTEND = 'noninteractive'
-#     GITHUB_OUTPUT = '/home/runner/work/_temp/_runner_file_commands/set_output_ec0a9041-c852-4140-825f-8dd0481d8129'
-#     AGENT_TOOLSDIRECTORY = '/opt/hostedtoolcache'
-#     _ = '/opt/hostedtoolcache/Python/3.11.18/x64/bin/buildozer'
-#     PACKAGES_PATH = '/home/runner/.buildozer/android/packages'
-#     ANDROIDSDK = '/home/runner/.buildozer/android/platform/android-sdk'
-#     ANDROIDNDK = '/home/runner/.buildozer/android/platform/android-ndk-r25b'
-#     ANDROIDAPI = '34'
-#     ANDROIDMINAPI = '24'
-# 
-# Buildozer failed to execute the last command
-# The error might be hidden in the log above this error
-# Please read the full log, and search for it before
-# raising an issue with buildozer itself.
-# In case of a bug report, please add a full log with log_level = 2
-
---- PALABRAS CLAVE DE ERROR ---
+=== REPORTE DE ERRORES (Mon Dec 28 10:29:36 UTC 2026) ===
+--- CAUSA EXACTA ANTES DE COMMAND FAILED ---
+[DEBUG]:   Dist matching name and arch: []
+[DEBUG]:   Dist matching ndk_api and recipe: []
+[INFO]:    No existing dists meet the given requirements!
+[INFO]:    No dist exists that meets your requirements, so one will be built.
+[INFO]:    Found a single valid recipe set: ['beautifulsoup4', 'certifi', 'freetype', 'hostpython3', 'jpeg', 'libffi', 'openssl', 'plyer', 'png', 'requests', 'sdl2_image', 'sdl2_mixer', 'sdl2_ttf', 'six', 'soupsieve', 'sqlite3', 'urllib3', 'python3', 'sdl2', 'numpy', 'pillow', 'pyjnius', 'setuptools', 'android', 'kivy']
+[INFO]:    The selected bootstrap is sdl2
+[INFO]:    # Creating dist with sdl2 bootstrap
+[INFO]:    Dist will have name liria1000x and requirements (python3, kivy, numpy, pillow, requests, urllib3, certifi, openssl, sqlite3, android, pyjnius, plyer, beautifulsoup4, soupsieve)
+[INFO]:    Dist contains the following requirements as recipes: ['freetype', 'hostpython3', 'jpeg', 'libffi', 'openssl', 'png', 'sdl2_image', 'sdl2_mixer', 'sdl2_ttf', 'sqlite3', 'python3', 'sdl2', 'numpy', 'pillow', 'pyjnius', 'setuptools', 'android', 'kivy']
+[INFO]:    Dist will also contain modules (soupsieve, certifi, urllib3, six, requests, chardet, idna, filetype, beautifulsoup4, plyer) installed from pip
+[INFO]:    Dist will be build in mode debug
+[INFO]:    -> directory context /home/runner/work/liria-ai-pro-apk/liria-ai-pro-apk/.buildozer/android/platform/build-arm64-v8a_armeabi-v7a/build/bootstrap_builds/sdl2
+[INFO]:    <- directory context /home/runner/work/liria-ai-pro-apk/liria-ai-pro-apk/.buildozer/android/platform/python-for-android
+[DEBUG]:   Create directory /home/runner/work/liria-ai-pro-apk/liria-ai-pro-apk/.buildozer/android/platform/build-arm64-v8a_armeabi-v7a/dists/liria1000x
+[INFO]:    Recipe build order is ['freetype', 'hostpython3', 'jpeg', 'libffi', 'openssl', 'png', 'sdl2_image', 'sdl2_mixer', 'sdl2_ttf', 'sqlite3', 'python3', 'sdl2', 'numpy', 'pillow', 'pyjnius', 'setuptools', 'android', 'kivy']
+[INFO]:    The requirements (beautifulsoup4, certifi, chardet, filetype, idna, plyer, requests, six, soupsieve, urllib3) were not found as recipes, they will be installed with pip.
+[INFO]:    # Downloading recipes 
+[INFO]:    Downloading freetype
+[DEBUG]:   Create directory /home/runner/work/liria-ai-pro-apk/liria-ai-pro-apk/.buildozer/android/platform/build-arm64-v8a_armeabi-v7a/packages/freetype
+[INFO]:    -> directory context /home/runner/work/liria-ai-pro-apk/liria-ai-pro-apk/.buildozer/android/platform/build-arm64-v8a_armeabi-v7a/packages/freetype
+stty: 'standard input': Inappropriate ioctl for device
+[DEBUG]:   -> running basename https://download.savannah.gnu.org/releases/freetype/freetype-2.14.1.tar.gz
+[DEBUG]:   	freetype-2.14.1.tar.gz
+[DEBUG]:   Downloading freetype from https://download.savannah.gnu.org/releases/freetype/freetype-2.14.1.tar.gz
+stty: 'standard input': Inappropriate ioctl for device
+[DEBUG]:   -> running rm -f .mark-freetype-2.14.1.tar.gz
+[INFO]:    Downloading freetype from https://download.savannah.gnu.org/releases/freetype/freetype-2.14.1.tar.gz
+[INFO]:    <- directory context /home/runner/work/liria-ai-pro-apk/liria-ai-pro-apk/.buildozer/android/platform/python-for-android
+[INFO]:    Downloading hostpython3
+[ERROR]:   Build failed: python3 should have same version as hostpython3, 3.11.9 != 3.14.2
+# Run (expect) ['/home/runner/.buildozer/android/platform/android-sdk/tools/bin/sdkmanager', '--sdk_root=/home/runner/.buildozer/android/platform/android-sdk', 'build-tools;38.0.0rc2']
+# Cwd /home/runner/.buildozer/android/platform/android-sdk
+# Check that aidl can be executed
+# Search for Aidl
+#  -> found at /home/runner/.buildozer/android/platform/android-sdk/build-tools/34.0.0/aidl
+# Run '/home/runner/.buildozer/android/platform/android-sdk/build-tools/34.0.0/aidl' ...
+# Cwd None
+# Downloading platform api target if necessary
+# Android packages installation done.
+# Run '/opt/hostedtoolcache/Python/3.11.18/x64/bin/python -m pythonforandroid.toolchain aab -h --color=always --storage-dir=/home/runner/work/liria-ai-pro-apk/liria-ai-pro-apk/.buildozer/android/platform/build-arm64-v8a_armeabi-v7a --ndk-api=24 --ignore-setup-py --debug' ...
+# Cwd /home/runner/work/liria-ai-pro-apk/liria-ai-pro-apk/.buildozer/android/platform/python-for-android
+# Check application requirements
+# Compile platform
 # Run '/opt/hostedtoolcache/Python/3.11.18/x64/bin/python -m pythonforandroid.toolchain create --dist_name=liria1000x --bootstrap=sdl2 --requirements=python3==3.11.9,kivy==2.3.0,numpy==1.26.4,pillow,requests,urllib3,certifi,openssl,sqlite3,android,pyjnius,plyer,beautifulsoup4,soupsieve --arch=arm64-v8a --arch=armeabi-v7a --copy-libs --color=always --storage-dir=/home/runner/work/liria-ai-pro-apk/liria-ai-pro-apk/.buildozer/android/platform/build-arm64-v8a_armeabi-v7a --ndk-api=24 --ignore-setup-py --debug' ...
 # Cwd /home/runner/work/liria-ai-pro-apk/liria-ai-pro-apk/.buildozer/android/platform/python-for-android
 # Command failed: ('/opt/hostedtoolcache/Python/3.11.18/x64/bin/python', '-m', 'pythonforandroid.toolchain', 'create', '--dist_name=liria1000x', '--bootstrap=sdl2', '--requirements=python3==3.11.9,kivy==2.3.0,numpy==1.26.4,pillow,requests,urllib3,certifi,openssl,sqlite3,android,pyjnius,plyer,beautifulsoup4,soupsieve', '--arch=arm64-v8a', '--arch=armeabi-v7a', '--copy-libs', '--color=always', '--storage-dir=/home/runner/work/liria-ai-pro-apk/liria-ai-pro-apk/.buildozer/android/platform/build-arm64-v8a_armeabi-v7a', '--ndk-api=24', '--ignore-setup-py', '--debug')
-# Error code: 1
-# ENVIRONMENT:

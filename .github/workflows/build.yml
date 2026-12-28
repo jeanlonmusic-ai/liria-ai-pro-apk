@@ -55,32 +55,32 @@ jobs:
           python generar_identidad_visual.py
 
       - name: Compilar APK con Buildozer
-        env:
-          VIRTUALENV_DOWNLOAD: "false"
-          VIRTUALENV_NO_DOWNLOAD: "1"
-          VIRTUALENV_EXTRA_SEARCH_DIR: "/tmp/wheels_limpios"
-          VIRTUALENV_PIP: "24.2"
-          VIRTUALENV_SETUPTOOLS: "69.5.1"
-          VIRTUALENV_WHEEL: "0.43.0"
         run: |
           set -o pipefail
           sed -i 's/,wikipedia//g' buildozer.spec
           SITE_PKG=$(python3 -c "import site; print(site.getsitepackages()[0])")
           cat << 'EOF' > "$SITE_PKG/sitecustomize.py"
-          import subprocess, os
-          _orig_popen = subprocess.Popen
-          class _PatchedPopen(_orig_popen):
-              def __init__(self, args, *a, **kw):
-                  if isinstance(args, list) and len(args) >= 3 and "source venv/bin/activate" in str(args[2]):
-                      cwd = kw.get("cwd", ".")
-                      venv_py = os.path.join(cwd, "venv", "bin", "python")
-                      if os.path.exists(venv_py):
-                          _orig_popen([venv_py, "-m", "pip", "install", "--no-index", "--find-links=/tmp/wheels_limpios", "--ignore-installed", "pip==24.2", "setuptools==69.5.1", "wheel==0.43.0"]).wait()
-                      args = list(args)
-                      args[2] = args[2].replace("pip install -U pip", "pip --version")
-                  super().__init__(args, *a, **kw)
-          subprocess.Popen = _PatchedPopen
-          EOF
+import subprocess, os, sys, shutil, glob
+
+_orig_popen = subprocess.Popen
+class _PatchedPopen(_orig_popen):
+    def __init__(self, args, *a, **kw):
+        if isinstance(args, list) and len(args) >= 3 and "source venv/bin/activate && pip install -U pip" in str(args[2]):
+            cwd = kw.get("cwd", ".")
+            venv_dir = os.path.join(cwd, "venv")
+            if os.path.exists(venv_dir):
+                for p in glob.glob(os.path.join(venv_dir, "lib", "python*", "site-packages", "pip*")):
+                    shutil.rmtree(p, ignore_errors=True)
+                subprocess.check_call([
+                    sys.executable, "-m", "pip", "install", "--upgrade",
+                    "--target", glob.glob(os.path.join(venv_dir, "lib", "python*", "site-packages"))[0],
+                    "pip==24.2", "setuptools==69.5.1", "wheel==0.43.0"
+                ])
+            args = list(args)
+            args[2] = args[2].replace("pip install -U pip", "pip --version")
+        super().__init__(args, *a, **kw)
+subprocess.Popen = _PatchedPopen
+EOF
           yes | buildozer -v android debug 2>&1 | tee build.log
 
       - name: Mostrar solo errores en pantalla

@@ -61,3 +61,11 @@ jobs:
           git add solo_errores.log
           git commit -m "Actualizar reporte de errores" || exit 0
           git push
+
+      - name: Subir APK compilado para descargar
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Liria-AI-1000x-PRO-APK
+          path: bin/*.apk
+          if-no-files-found: ignore

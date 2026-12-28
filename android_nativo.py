@@ -224,3 +224,370 @@ def inicializar_tts_android():
         _crear_tts()
     except Exception as e:
         _registrar_error_nativo("inicializar_tts_android", e)
+def _hablar_ahora(texto_limpio):
+    if not texto_limpio or _tts_engine is None:
+        return
+    try:
+        from jnius import autoclass
+        from android.runnable import run_on_ui_thread
+        TextToSpeech = autoclass("android.speech.tts.TextToSpeech")
+        Bundle = autoclass("android.os.Bundle")
+
+        _, ctx = _obtener_contexto_android()
+        modo = _detectar_modo_emocional(texto_limpio)
+        frases = _dividir_en_frases_voz(texto_limpio)
+
+        @run_on_ui_thread
+        def _ejecutar_speak():
+            try:
+                _gestionar_foco_audio(ctx, solicitar=True)
+                ajustar_expresion_voz(modo)
+                params = Bundle()
+                for idx, frase in enumerate(frases):
+                    cola_modo = TextToSpeech.QUEUE_FLUSH if idx == 0 else TextToSpeech.QUEUE_ADD
+                    _tts_engine.speak(frase, cola_modo, params, f"liria_utt_{idx}")
+                    if idx < len(frases) - 1:
+                        _tts_engine.playSilentUtterance(240, TextToSpeech.QUEUE_ADD, f"liria_pausa_{idx}")
+            except Exception as e2:
+                _registrar_error_nativo("tts_speak", e2)
+                reiniciar_tts_android()
+
+        _ejecutar_speak()
+    except Exception as e:
+        _registrar_error_nativo("_hablar_ahora", e)
+
+def hablar_android(texto):
+    if platform != "android":
+        return
+    limpio = _limpiar_texto_voz(texto)
+    if not limpio:
+        return
+    try:
+        if _tts_engine is None:
+            _tts_cola.append(limpio)
+            inicializar_tts_android()
+        elif not _tts_listo:
+            _tts_cola.append(limpio)
+        else:
+            _hablar_ahora(limpio)
+    except Exception as e:
+        _registrar_error_nativo("hablar_android", e)
+
+def detener_voz_android():
+    global _tts_cola
+    _tts_cola.clear()
+    _, ctx = _obtener_contexto_android()
+    _gestionar_foco_audio(ctx, solicitar=False)
+    if platform == "android" and _tts_engine is not None and _tts_listo:
+        try:
+            from android.runnable import run_on_ui_thread
+            @run_on_ui_thread
+            def _stop():
+                try:
+                    _tts_engine.stop()
+                except Exception:
+                    pass
+            _stop()
+        except Exception:
+            pass
+
+def vibrar_android(ms=120):
+    if platform != "android":
+        return
+    try:
+        from plyer import vibrator
+        vibrator.vibrate(time=max(0.05, ms / 1000.0))
+    except Exception:
+        pass
+
+def notificar_android(titulo, mensaje):
+    if platform != "android":
+        return False
+    try:
+        from plyer import notification
+        notification.notify(
+            title=str(titulo or "Liria AI 1000x PRO")[:60],
+            message=str(mensaje or "")[:220],
+            app_name="Liria AI",
+            timeout=10,
+        )
+        vibrar_android(140)
+        return True
+    except Exception as e:
+        _registrar_error_nativo("notificar_android", e)
+        return False
+
+def linterna_android(encender=True):
+    if platform == "android":
+        try:
+            from plyer import flash
+            flash.on() if encender else flash.off()
+            vibrar_android(80)
+            return "Linterna encendida." if encender else "Linterna apagada."
+        except Exception as e:
+            _registrar_error_nativo("linterna_android", e)
+            return f"No pude controlar el flash: {e}"
+    return "Linterna disponible solo en Android."
+
+def escuchar_voz_android(callback_texto):
+    global _voz_callback_activo
+    if platform != "android":
+        callback_texto("hola liria")
+        return
+    try:
+        from jnius import autoclass
+        from android import activity
+        PythonActivity = autoclass("org.kivy.android.PythonActivity")
+        Intent = autoclass("android.content.Intent")
+        RecognizerIntent = autoclass("android.speech.RecognizerIntent")
+
+        if _voz_callback_activo is not None:
+            try:
+                activity.unbind(on_activity_result=_voz_callback_activo)
+            except Exception:
+                pass
+            _voz_callback_activo = None
+
+        detener_voz_android()
+        intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+        intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+        intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "es-VE")
+        intent.putExtra(RecognizerIntent.EXTRA_PROMPT, "Habla con Liria AI...")
+
+        def al_recibir_voz(request_code, result_code, data):
+            global _voz_callback_activo
+            if request_code != 9001:
+                return
+            try:
+                activity.unbind(on_activity_result=al_recibir_voz)
+            except Exception:
+                pass
+            _voz_callback_activo = None
+            if result_code == -1 and data is not None:
+                resultados = data.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
+                if resultados and resultados.size() > 0:
+                    callback_texto(str(resultados.get(0)))
+
+        _voz_callback_activo = al_recibir_voz
+        activity.bind(on_activity_result=al_recibir_voz)
+        PythonActivity.mActivity.startActivityForResult(intent, 9001)
+    except Exception as e:
+        _voz_callback_activo = None
+        _registrar_error_nativo("escuchar_voz_android", e)
+def compartir_archivo_android(ruta_archivo):
+    if platform != "android" or not ruta_archivo or not os.path.exists(ruta_archivo):
+        return False
+    try:
+        from plyer import share
+        share.share(filepath=ruta_archivo, title="Compartir creación de Liria AI")
+        return True
+    except Exception:
+        pass
+
+    try:
+        from jnius import autoclass
+        PythonActivity = autoclass("org.kivy.android.PythonActivity")
+        Intent = autoclass("android.content.Intent")
+        MediaStoreImages = autoclass("android.provider.MediaStore$Images$Media")
+        Uri = autoclass("android.net.Uri")
+        actividad = PythonActivity.mActivity
+
+        url_media = MediaStoreImages.insertImage(
+            actividad.getContentResolver(),
+            os.path.abspath(ruta_archivo),
+            os.path.basename(ruta_archivo),
+            "Creado con Liria AI 1000x PRO",
+        )
+        uri = Uri.parse(url_media) if url_media else None
+        if uri is not None:
+            intent = Intent(Intent.ACTION_SEND)
+            intent.setType("image/*")
+            intent.putExtra(Intent.EXTRA_STREAM, uri)
+            intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            chooser = Intent.createChooser(intent, "Compartir creación de Liria AI")
+            actividad.startActivity(chooser)
+            return True
+    except Exception as e:
+        _registrar_error_nativo("compartir_mediastore", e)
+    return False
+
+def _buscar_paquete_instalado(nombre_buscado):
+    act, ctx = _obtener_contexto_android()
+    ref = act if act is not None else ctx
+    if ref is None:
+        return None
+    try:
+        pm = ref.getPackageManager()
+        apps = pm.getInstalledApplications(0)
+        objetivo = nombre_buscado.lower().strip()
+        for i in range(apps.size()):
+            app_info = apps.get(i)
+            etiqueta = str(pm.getApplicationLabel(app_info) or "").lower().strip()
+            paquete = str(app_info.packageName or "").lower()
+            if objetivo == etiqueta or objetivo in etiqueta or objetivo in paquete:
+                if pm.getLaunchIntentForPackage(app_info.packageName) is not None:
+                    return str(app_info.packageName)
+    except Exception as e:
+        _registrar_error_nativo("buscar_paquete_instalado", e)
+    return None
+
+def abrir_app_android(comando_o_nombre):
+    limpio = re.sub(r"^(?:abre|abrir|inicia|ejecuta|entra\s+a|abre\s+la\s+app)\s+", "", str(comando_o_nombre or "").strip(), flags=re.IGNORECASE).strip()
+    if not limpio:
+        return None
+
+    paquetes_fijos = {
+        "whatsapp business": "com.whatsapp.w4b",
+        "whatsapp": "com.whatsapp",
+        "youtube": "com.google.android.youtube",
+        "chrome": "com.android.chrome",
+        "navegador": "com.android.chrome",
+        "ibis paint": "jp.ne.ibis.ibispaintx.app",
+        "ibis": "jp.ne.ibis.ibispaintx.app",
+        "instagram": "com.instagram.android",
+        "tiktok": "com.zhiliaoapp.musically",
+        "telegram": "org.telegram.messenger",
+        "spotify": "com.spotify.music",
+        "galeria": "com.google.android.apps.photos",
+        "galería": "com.google.android.apps.photos",
+        "fotos": "com.google.android.apps.photos",
+        "facebook": "com.facebook.katana",
+        "calculadora": "com.google.android.calculator",
+        "ajustes": "com.android.settings",
+        "configuracion": "com.android.settings",
+        "configuración": "com.android.settings",
+    }
+
+    low = limpio.lower()
+    pkg = next((v for k, v in paquetes_fijos.items() if k in low), None)
+    if not pkg and platform == "android":
+        pkg = _buscar_paquete_instalado(low)
+
+    if not pkg:
+        return None
+
+    if platform == "android":
+        try:
+            from jnius import autoclass
+            Intent = autoclass("android.content.Intent")
+            act, ctx = _obtener_contexto_android()
+            ref = act if act is not None else ctx
+            intent = ref.getPackageManager().getLaunchIntentForPackage(pkg)
+            if intent is not None:
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                ref.startActivity(intent)
+                vibrar_android(70)
+                return f"Abriendo {limpio}..."
+            return f"La aplicación {limpio} no está instalada en el dispositivo."
+        except Exception as e:
+            _registrar_error_nativo("abrir_app_android", e)
+            return f"No pude abrir {limpio}: {e}"
+    return f"Abriendo {limpio}..."
+
+def abrir_url_android(url):
+    u = str(url or "").strip()
+    if not u:
+        return "Indica qué página deseas abrir."
+    if not u.startswith(("http://", "https://")):
+        u = "https://" + u
+    if platform == "android":
+        try:
+            from jnius import autoclass
+            Intent = autoclass("android.content.Intent")
+            Uri = autoclass("android.net.Uri")
+            act, ctx = _obtener_contexto_android()
+            ref = act if act is not None else ctx
+            intent = Intent(Intent.ACTION_VIEW, Uri.parse(u))
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            ref.startActivity(intent)
+            return f"Abriendo {u} en tu navegador..."
+        except Exception as e:
+            _registrar_error_nativo("abrir_url_android", e)
+            return f"No pude abrir el enlace: {e}"
+    return f"Abriendo {u}..."
+
+def enviar_whatsapp_android(telefono, mensaje=""):
+    num = re.sub(r"[^\d]", "", str(telefono or ""))
+    if num.startswith("0") and len(num) == 11:
+        num = "58" + num[1:]
+    if len(num) < 10:
+        return "Indica un número de teléfono válido (ejemplo: 04141234567)."
+    url_wa = "https://" + "wa.me/" + num + "?text=" + urllib.parse.quote(str(mensaje or ""))
+    return abrir_url_android(url_wa)
+
+def llamar_telefono_android(numero):
+    num = re.sub(r"[^\d+]", "", str(numero or ""))
+    if len(num) < 4:
+        return "Indica el número al que quieres llamar."
+    if platform == "android":
+        try:
+            from jnius import autoclass
+            Intent = autoclass("android.content.Intent")
+            Uri = autoclass("android.net.Uri")
+            act, ctx = _obtener_contexto_android()
+            ref = act if act is not None else ctx
+            intent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + num))
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            ref.startActivity(intent)
+            return f"Preparando llamada al {num}..."
+        except Exception as e:
+            _registrar_error_nativo("llamar_telefono_android", e)
+            return f"No pude abrir el marcador: {e}"
+    return f"Marcando al {num}..."
+
+def crear_alarma_android(hora, minuto=0, etiqueta="Liria AI"):
+    if platform == "android":
+        try:
+            from jnius import autoclass
+            Intent = autoclass("android.content.Intent")
+            AlarmClock = autoclass("android.provider.AlarmClock")
+            act, ctx = _obtener_contexto_android()
+            ref = act if act is not None else ctx
+            intent = Intent(AlarmClock.ACTION_SET_ALARM)
+            intent.putExtra(AlarmClock.EXTRA_HOUR, int(hora))
+            intent.putExtra(AlarmClock.EXTRA_MINUTES, int(minuto))
+            intent.putExtra(AlarmClock.EXTRA_MESSAGE, str(etiqueta or "Liria AI"))
+            intent.putExtra(AlarmClock.EXTRA_SKIP_UI, False)
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            ref.startActivity(intent)
+            return f"Alarma configurada a las {int(hora):02d}:{int(minuto):02d}."
+        except Exception as e:
+            _registrar_error_nativo("crear_alarma_android", e)
+            return f"No pude programar la alarma: {e}"
+    return f"Alarma programada a las {int(hora):02d}:{int(minuto):02d}."
+
+def procesar_accion_android(texto):
+    t = str(texto or "").strip()
+    low = t.lower()
+
+    if any(p in low for p in ("enciende la linterna", "encender linterna", "prende la linterna", "activa la linterna")):
+        return linterna_android(True)
+    if any(p in low for p in ("apaga la linterna", "apagar linterna", "desactiva la linterna")):
+        return linterna_android(False)
+
+    m_wa = re.search(r"(?:envia|envía|manda)\s+(?:un\s+)?whatsapp\s+al?\s+([\d\s+-]{7,18})(?:\s+(?:diciendo|que\s+diga|con\s+el\s+mensaje)\s+(.+))?$", t, flags=re.IGNORECASE)
+    if m_wa:
+        return enviar_whatsapp_android(m_wa.group(1), m_wa.group(2) or "")
+
+    m_llamar = re.search(r"^(?:llama|llamar|marca)\s+(?:al?\s+)?([\d\s+-]{4,18})$", low)
+    if m_llamar:
+        return llamar_telefono_android(m_llamar.group(1))
+
+    m_alarma = re.search(r"(?:pon|poner|crea|crear|configura)\s+(?:una\s+)?alarma\s+(?:a\s+las\s+)?(\d{1,2})(?::(\d{2}))?", low)
+    if m_alarma:
+        h = int(m_alarma.group(1))
+        m = int(m_alarma.group(2) or 0)
+        if 0 <= h <= 23 and 0 <= m <= 59:
+            return crear_alarma_android(h, m, "Liria AI")
+
+    if low.startswith(("abre web ", "abrir web ", "navega a ", "ir a ")):
+        url = re.sub(r"^(?:abre\s+web|abrir\s+web|navega\s+a|ir\s+a)\s+", "", t, flags=re.IGNORECASE).strip()
+        if "." in url:
+            return abrir_url_android(url)
+
+    if low.startswith(("abre ", "abrir ", "inicia ", "ejecuta ", "entra a ")):
+        res_app = abrir_app_android(t)
+        if res_app:
+            return res_app
+
+    return None

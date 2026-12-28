@@ -4,22 +4,21 @@ package.name = liria1000x
 package.domain = org.liria.autonoma
 source.dir = .
 source.include_exts = py,png,jpg,kv,atlas,json,npz
-source.exclude_dirs = tests, bin, .git, .github, .buildozer, backup_urls_fix, cuarentena_virus, boveda_respaldo_cliente, build_apk_blindado, tmp_liria, salidas_liria, p4a-recipes
-source.exclude_patterns = fix_*.py, reparar_*.py, adaptar_*.py, solucionar_*.py, proteger_codigo.py, generar_identidad_visual.py, *.md, LICENSE
-version = 1.0.9
+source.exclude_dirs = tests, bin, .git, .github, .buildozer, archivos_viejos, backup_urls_fix, cuarentena_virus, boveda_respaldo_cliente, build_apk_blindado, tmp_liria, salidas_liria, p4a-recipes
+source.exclude_patterns = fix_*.py, reparar_*.py, adaptar_*.py, solucionar_*.py, proteger_codigo.py, generar_identidad_visual.py, limpiar_no_conectados.py, *.md, LICENSE
+version = 1.1.0
 
-# Versiones fijadas y auditadas para evitar errores de compilacion en C en Android
-requirements = python3==3.11.11,hostpython3==3.11.11,kivy==2.2.1,numpy==v1.26.4,pillow,requests,urllib3,certifi,openssl,sqlite3,android,pyjnius,plyer,beautifulsoup4,soupsieve,attrs==23.2.0,multidict==6.0.5,yarl==1.9.4,frozenlist==1.4.1,aiosignal==1.3.1,async-timeout==4.0.3,aiohttp==3.9.5,edge-tts
+requirements = python3==3.11.11,hostpython3==3.11.11,kivy==2.2.1,numpy==1.26.4,pillow,requests,urllib3,certifi,openssl,sqlite3,android,pyjnius,plyer,beautifulsoup4,soupsieve
 
 orientation = portrait
-services = liriaservice:servicio_liria.py
+services = liriaservice:servicio_liria.py:foreground:sticky
 fullscreen = 0
 
-icon.filename = %(source.dir)s/icon.png
-presplash.filename = %(source.dir)s/presplash.png
+# icon.filename = %(source.dir)s/icon.png
+# presplash.filename = %(source.dir)s/presplash.png
+android.presplash_color = #080d18
 
-# Permisos completos para Android 14 (API 34): Camara, Multimedia, Voz, Superposicion y Control de Apps
-android.permissions = INTERNET,ACCESS_NETWORK_STATE,ACCESS_WIFI_STATE,CAMERA,RECORD_AUDIO,MODIFY_AUDIO_SETTINGS,BLUETOOTH,BLUETOOTH_CONNECT,VIBRATE,WAKE_LOCK,FOREGROUND_SERVICE,FOREGROUND_SERVICE_DATA_SYNC,POST_NOTIFICATIONS,READ_EXTERNAL_STORAGE,WRITE_EXTERNAL_STORAGE,READ_MEDIA_IMAGES,READ_MEDIA_VIDEO,READ_MEDIA_AUDIO,SYSTEM_ALERT_WINDOW,QUERY_ALL_PACKAGES
+android.permissions = INTERNET,ACCESS_NETWORK_STATE,ACCESS_WIFI_STATE,CAMERA,RECORD_AUDIO,MODIFY_AUDIO_SETTINGS,BLUETOOTH,BLUETOOTH_SCAN,BLUETOOTH_CONNECT,VIBRATE,WAKE_LOCK,RECEIVE_BOOT_COMPLETED,FOREGROUND_SERVICE,FOREGROUND_SERVICE_DATA_SYNC,FOREGROUND_SERVICE_SPECIAL_USE,POST_NOTIFICATIONS,CALL_PHONE,SET_ALARM,READ_EXTERNAL_STORAGE,WRITE_EXTERNAL_STORAGE,READ_MEDIA_IMAGES,READ_MEDIA_VIDEO,READ_MEDIA_AUDIO,SYSTEM_ALERT_WINDOW,QUERY_ALL_PACKAGES
 
 android.api = 34
 android.minapi = 24
@@ -28,8 +27,18 @@ android.build_tools = 34.0.0
 android.archs = arm64-v8a, armeabi-v7a
 android.allow_backup = True
 android.accept_sdk_license = True
+android.boot_completed = True
+android.wakelock = True
+android.uses_cleartext_traffic = True
+android.request_legacy_external_storage = True
+android.extract_native_libs = True
+android.large_heap = True
+android.hardware_accelerated = True
+android.launch_mode = singleTask
+android.softinput_mode = adjustResize
+android.activity_config_changes = keyboardHidden,orientation,screenSize,screenLayout,smallestScreenSize
+android.no-byte-compile-python = False
 
-# --- CONFIGURACIÓN DE PYTHON-FOR-ANDROID (P4A) ---
 p4a.branch = develop
 
 [buildozer]

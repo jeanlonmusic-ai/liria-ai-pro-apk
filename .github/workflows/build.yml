@@ -72,15 +72,15 @@ jobs:
           class _PatchedPopen(_orig_popen):
           def __init__(self, args, *a, **kw):
           if isinstance(args, list) and len(args) >= 3 and "source venv/bin/activate" in str(args[2]):
-            cwd = kw.get("cwd", ".")
-            venv_py = os.path.join(cwd, "venv", "bin", "python")
-            if os.path.exists(venv_py):
-                _orig_popen([venv_py, "-m", "pip", "install", "--no-index", "--find-links=/tmp/wheels_limpios", "--force-reinstall", "pip==24.2"]).wait()
-                args = list(args)
-                args[2] = args[2].replace("pip install -U pip", "pip --version")
-            super().__init__(args, *a, **kw)
-            subprocess.Popen = _PatchedPopen
-             EOF
+          cwd = kw.get("cwd", ".")
+          venv_py = os.path.join(cwd, "venv", "bin", "python")
+          if os.path.exists(venv_py):
+          _orig_popen([venv_py, "-m", "pip", "install", "--no-index", "--find-links=/tmp/wheels_limpios", "--force-reinstall", "pip==24.2"]).wait()
+          args = list(args)
+          args[2] = args[2].replace("pip install -U pip", "pip --version")
+          super().__init__(args, *a, **kw)
+          subprocess.Popen = _PatchedPopen
+          EOF
           yes | buildozer -v android debug 2>&1 | tee build.log
 
       - name: Mostrar solo errores en pantalla

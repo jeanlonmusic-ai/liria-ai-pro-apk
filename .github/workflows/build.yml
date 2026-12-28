@@ -9,7 +9,6 @@ jobs:
   build:
     runs-on: ubuntu-22.04
     env:
-      PIP_NO_BUILD_ISOLATION: "1"
       JAVA_HOME: /usr/lib/jvm/java-17-openjdk-amd64
 
     steps:

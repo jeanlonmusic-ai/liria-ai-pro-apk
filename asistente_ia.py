@@ -1,6 +1,9 @@
 import os
 import re
+import ast
 import time
+import operator
+import datetime
 import numpy as np
 from rutas_sistema import (
     ruta_datos,
@@ -13,7 +16,6 @@ from rutas_sistema import (
 _MODELO_CACHE = None
 _CACHE_RESPUESTAS = {}
 
-
 def _importar_seguro(nombre_modulo, nombre_func, fallback=None):
     try:
         mod = __import__(nombre_modulo, fromlist=[nombre_func])
@@ -22,45 +24,192 @@ def _importar_seguro(nombre_modulo, nombre_func, fallback=None):
         registrar_error_silencioso(f"IMPORT:{nombre_modulo}.{nombre_func}", e)
         return fallback if fallback is not None else (lambda *a, **kw: None)
 
-
-# --- IMPORTS DE RED NEURONAL, CEREBRO Y COMPAÑEROS ---
 procesar_licencias = _importar_seguro("licencias", "procesar_licencias")
 obtener_id_dispositivo = _importar_seguro("licencias", "obtener_id_dispositivo", lambda: "ANDROID_DEV")
 es_trabajador_cobro = _importar_seguro("perfiles_trabajo", "es_trabajador_cobro", lambda: False)
-
-pensar_como_humano = _importar_seguro("cerebro_humano_liria", "pensar_como_humano")
-conversar_local = _importar_seguro("liria_charla_local", "conversar_local", lambda t: f"¡Aquí estoy! Procesando: {t}")
-humanizar_respuesta = _importar_seguro("personalidad_humana", "humanizar_respuesta", lambda r, t="": r)
-ejecutar_autodesarrollo = _importar_seguro("autodesarrollo", "ejecutar_autodesarrollo", lambda: "Módulo de autodesarrollo listo.")
-es_pregunta_o_consulta = _importar_seguro("respondedor", "es_pregunta_o_consulta", lambda t: False)
-responder_pregunta = _importar_seguro("respondedor", "responder_pregunta")
-buscar_en_google = _importar_seguro("buscador_google", "buscar_en_google")
 entrenar = _importar_seguro("entrenar_asistente", "entrenar")
 tokenizar = _importar_seguro("entrenar_asistente", "tokenizar", lambda t: t.lower().split())
 
-# Compañeros de Red (Liria, Aether, Orion)
-consultar_red_companera = _importar_seguro("red_companera_liria", "consultar_red_companera")
-consultar_red_aether = _importar_seguro("red_companera_aether", "consultar_red_aether")
-consultar_red_orion = _importar_seguro("red_companero_orion", "consultar_red_orion")
-
-# Android Nativo
-abrir_app_android = _importar_seguro("android_nativo", "abrir_app_android")
-linterna_android = _importar_seguro("android_nativo", "linterna_android")
-
+procesar_accion_android = _importar_seguro("android_nativo", "procesar_accion_android")
+crear_alarma_android = _importar_seguro("android_nativo", "crear_alarma_android")
+procesar_consulta_web = _importar_seguro("navegador_autonomo", "procesar_consulta_web")
+leer_bitacora_servicio = _importar_seguro("servicio_liria", "leer_bitacora_servicio", lambda: "Servicio autónomo listo.")
+guardar_conocimiento = _importar_seguro("memoria_autonoma", "guardar_conocimiento", lambda *a, **kw: False)
+buscar_conocimiento = _importar_seguro("memoria_autonoma", "buscar_conocimiento", lambda *a, **kw: None)
+listar_conocimientos = _importar_seguro("memoria_autonoma", "listar_conocimientos", lambda *a, **kw: [])
+eliminar_conocimiento = _importar_seguro("memoria_autonoma", "eliminar_conocimiento", lambda *a, **kw: None)
 def _limpiar_entrada_voz(texto):
     t = str(texto or "").strip()
     t = re.sub(r"^(?:oye\s+liria|hola\s+liria|liria)[,:\s]+", "", t, flags=re.IGNORECASE).strip()
-    t = re.sub(r"^(?:por\s+favor|dime|puedes\s+decirme|necesito\s+que)\s+", "", t, flags=re.IGNORECASE).strip()
+    t = re.sub(r"^(?:por\s+favor|dime|puedes\s+decirme|necesito\s+que|hazme\s+el\s+favor\s+de)\s+", "", t, flags=re.IGNORECASE).strip()
     return t or str(texto or "").strip()
 
+def _consultar_tiempo_local(low):
+    ahora = datetime.datetime.now()
+    dias = ("lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo")
+    meses = ("enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre")
+    if any(p in low for p in ("que hora es", "qué hora es", "dime la hora", "hora actual")):
+        return f"Son las {ahora.strftime('%I:%M %p')} ({ahora.strftime('%H:%M')} en formato 24 horas)."
+    if any(p in low for p in ("que dia es", "qué día es", "que fecha es", "qué fecha es", "fecha de hoy")):
+        return f"Hoy es {dias[ahora.weekday()]} {ahora.day} de {meses[ahora.month - 1]} de {ahora.year}."
+    return None
+
+def _calcular_matematica_local(texto):
+    low = str(texto or "").lower().strip()
+    m_pct = re.search(r"(\d+(?:[.,]\d+)?)\s*%\s*de\s*(\d+(?:[.,]\d+)?)", low)
+    if m_pct:
+        pct = float(m_pct.group(1).replace(",", "."))
+        base = float(m_pct.group(2).replace(",", "."))
+        return f"El {pct:g}% de {base:g} es {(pct / 100.0) * base:,.2f}."
+
+    expr = re.sub(r"^(?:cuanto\s+es|cuánto\s+es|calcula|resuelve)\s+", "", low)
+    expr = expr.replace("por", "*").replace("x", "*").replace("entre", "/").replace("dividido", "/").replace("más", "+").replace("mas", "+").replace("menos", "-").replace(",", ".")
+    if re.fullmatch(r"[\d\s+\-*/().]+", expr) and any(op in expr for op in ("+", "-", "*", "/")):
+        try:
+            ops = {ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul, ast.Div: operator.truediv, ast.USub: operator.neg}
+            def _eval(node):
+                if isinstance(node, ast.Constant) and isinstance(node.value, (int, float)):
+                    return node.value
+                if isinstance(node, ast.BinOp) and type(node.op) in ops:
+                    return ops[type(node.op)](_eval(node.left), _eval(node.right))
+                if isinstance(node, ast.UnaryOp) and type(node.op) in ops:
+                    return ops[type(node.op)](_eval(node.operand))
+                raise ValueError("Operación no soportada")
+            res = _eval(ast.parse(expr, mode="eval").body)
+            return f"El resultado es {res:,.4f}".rstrip("0").rstrip(".") + "."
+        except Exception:
+            pass
+    return None
+
+def _normalizar_frases_tiempo(texto):
+    t = str(texto or "")
+    t = re.sub(r"\bmedia\s+hora\b", "30 minutos", t, flags=re.IGNORECASE)
+    t = re.sub(r"\bun\s+cuarto\s+de\s+hora\b", "15 minutos", t, flags=re.IGNORECASE)
+    t = re.sub(r"\b(\d{1,2})\s+y\s+media\b", r"\1:30", t, flags=re.IGNORECASE)
+    t = re.sub(r"\b(\d{1,2})\s+y\s+cuarto\b", r"\1:15", t, flags=re.IGNORECASE)
+
+    def _ajustar_pm(m):
+        h = int(m.group(1))
+        mn = m.group(2) or "00"
+        periodo = m.group(3).lower()
+        if periodo in ("tarde", "noche") and 1 <= h <= 11:
+            h += 12
+        elif periodo in ("mañana", "madrugada") and h == 12:
+            h = 0
+        return f"{h:02d}:{mn}"
+
+    t = re.sub(
+        r"\b(\d{1,2})(?::(\d{2}))?\s+de\s+la\s+(tarde|noche|mañana|madrugada)\b",
+        _ajustar_pm,
+        t,
+        flags=re.IGNORECASE,
+    )
+    return t
+
+def _gestionar_contactos_y_agenda(texto):
+    t = str(texto or "").strip()
+    low = t.lower()
+
+    m_guardar = re.search(
+        r"(?:guarda|anota|registra)\s+(?:el\s+)?(?:numero|número|telefono|teléfono|contacto)\s+de\s+([a-zA-ZáéíóúÁÉÍÓÚñÑ\s]{2,25}?)\s*(?:es|:|=)?\s*(\+?\d[\d\s-]{6,16}\d)$",
+        t,
+        flags=re.IGNORECASE,
+    )
+    if m_guardar:
+        nombre = m_guardar.group(1).strip().lower()
+        numero = m_guardar.group(2).strip()
+        guardar_conocimiento(nombre, f"Teléfono {numero}", categoria="contactos")
+        return f"Contacto guardado en memoria autónoma: {nombre.title()} -> {numero}."
+
+    if any(p in low for p in ("ver mis tareas", "mis recordatorios", "que tengo programado", "qué tengo programado", "agenda pendiente")):
+        pendientes = [
+            it["valor"]
+            for it in listar_conocimientos(30)
+            if str(it.get("clave", "")).startswith("recordatorio_")
+        ]
+        if not pendientes:
+            return "No tienes tareas ni recordatorios pendientes en este momento."
+        return "TAREAS AUTÓNOMAS PROGRAMADAS:\n• " + "\n• ".join(pendientes)
+
+    if any(p in low for p in ("cancela mis tareas", "borra mis recordatorios", "limpia la agenda")):
+        borrados = 0
+        for it in listar_conocimientos(40):
+            if str(it.get("clave", "")).startswith("recordatorio_"):
+                eliminar_conocimiento(it["id"])
+                borrados += 1
+        return f"Listo, cancelé {borrados} tarea(s) programada(s)."
+
+    return None
+def _resolver_contactos_en_orden(texto):
+    t = str(texto or "")
+    m = re.search(
+        r"(?:llama|llamar|marca|whatsapp|escribele|escríbele|mandale|mándale)\s+(?:un\s+mensaje\s+)?(?:al?\s+)?([a-zA-ZáéíóúÁÉÍÓÚñÑ]{3,22})",
+        t,
+        flags=re.IGNORECASE,
+    )
+    if m:
+        nombre = m.group(1).strip()
+        if not nombre.isdigit():
+            hallado = buscar_conocimiento(nombre.lower())
+            if hallado:
+                m_num = re.search(r"(\+?\d[\d\s-]{6,16}\d)", str(hallado))
+                if m_num:
+                    t = re.sub(re.escape(nombre), m_num.group(1).strip(), t, count=1, flags=re.IGNORECASE)
+    return t
+
+def _agendar_tarea_autonoma(texto):
+    norm = _normalizar_frases_tiempo(texto)
+    low = norm.lower().strip()
+    ahora = datetime.datetime.now()
+
+    m_alarma_rel = re.search(
+        r"(?:despiertame|despiértame|pon\s+alarma|alarma)\s+(?:en|dentro\s+de)\s+(\d{1,3})\s*(minuto|minutos|min|hora|horas|hr|hrs)",
+        low,
+    )
+    if m_alarma_rel:
+        cant = int(m_alarma_rel.group(1))
+        unidad = m_alarma_rel.group(2)
+        delta = datetime.timedelta(hours=cant) if unidad.startswith(("hora", "hr")) else datetime.timedelta(minutes=cant)
+        objetivo_dt = ahora + delta
+        return crear_alarma_android(objetivo_dt.hour, objetivo_dt.minute, "Liria AI")
+
+    m_rel = re.search(
+        r"(?:en|dentro\s+de)\s+(\d{1,3})\s*(minuto|minutos|min|hora|horas|hr|hrs)\s+(?:recuerdame|recuérdame|avísame|avisame|ejecuta|haz|abre)?\s*(.+)$",
+        low,
+    )
+    if m_rel:
+        cant = int(m_rel.group(1))
+        unidad = m_rel.group(2)
+        tarea = m_rel.group(3).strip(" .")
+        delta = datetime.timedelta(hours=cant) if unidad.startswith(("hora", "hr")) else datetime.timedelta(minutes=cant)
+        objetivo = (ahora + delta).strftime("%H:%M")
+        clave = f"recordatorio_{int(time.time() * 100)}"
+        guardar_conocimiento(clave, f"{objetivo} | {tarea}", categoria="agenda")
+        return f"Programado de forma autónoma para las {objetivo}: '{tarea}'."
+
+    m_hora = re.search(
+        r"(?:recuerdame|recuérdame|avísame|avisame|programa|agenda)?\s*(?:a\s+las\s+)?(\d{1,2})(?::(\d{2}))?\s+(?:que\s+)?(.+)$",
+        low,
+    )
+    if m_hora and any(k in low for k in ("recuerdame", "recuérdame", "avísame", "avisame", "programa", "agenda", "a las ")):
+        h = int(m_hora.group(1))
+        mn = int(m_hora.group(2) or 0)
+        tarea = m_hora.group(3).strip(" .")
+        if 0 <= h <= 23 and 0 <= mn <= 59 and len(tarea) >= 3:
+            objetivo = f"{h:02d}:{mn:02d}"
+            clave = f"recordatorio_{int(time.time() * 100)}"
+            guardar_conocimiento(clave, f"{objetivo} | {tarea}", categoria="agenda")
+            return f"Listo, a las {objetivo} ejecutaré o te avisaré: '{tarea}'."
+
+    return None
 
 def _ayuda_segun_perfil(perfil):
     es_creador = bool((perfil or {}).get("creador")) and not es_trabajador_cobro()
     lineas = [
-        "[b][color=#00f0ff]COMANDOS DE LIRIA AI 2.0:[/color][/b]",
-        "• Conversación y preguntas: habla con Liria sobre cualquier tema",
-        "• Compañeros IA: consulta a Liria, Aether u Orion",
-        "• Web y Android: 'busca en google ...', 'abre ...', 'enciende la linterna'",
+        "[b][color=#00f0ff]NÚCLEO AUTÓNOMO LIRIA AI (100% SIN APIs):[/color][/b]",
+        "• Manos en Android: 'abre whatsapp', 'enciende la linterna', 'guarda el número de Carlos 0414...', 'llama a Carlos', 'despiértame en 20 minutos'",
+        "• Internet directo: 'tasa bcv', 'convierte 25 dólares a bolívares', 'noticias', 'clima', 'busca ...', 'investiga ...'",
+        "• Autonomía y agenda: 'en media hora recuérdame ...', 'a las 4 de la tarde abre whatsapp', 'ver mis tareas', 'qué hiciste hoy'",
     ]
     if es_creador:
         lineas.append("• Creador VIP: 'estado ia', 'reentrenar ia', 'ver log errores', 'limpiar log errores'")
@@ -96,7 +245,6 @@ def cargar_modelo(forzar_reentrenar=False):
     )
     return _MODELO_CACHE
 
-
 def predecir_intencion(texto):
     try:
         W1, b1, W2, b2, vocabulario, intenciones = cargar_modelo()
@@ -112,27 +260,31 @@ def predecir_intencion(texto):
         registrar_error_silencioso("RED_NEURONAL:predecir_intencion", e)
         return "desconocida", 0.0
 
-def _enrutar_por_intencion(intencion, confianza, texto_usuario, perfil=None):
-    if confianza < 0.55:
-        return None
-    intent = intencion.lower()
-    if "orion" in intent:
-        return consultar_red_orion(texto_usuario)
-    if "aether" in intent:
-        return consultar_red_aether(texto_usuario)
-    if "companera" in intent or "liria" in intent:
-        return consultar_red_companera(texto_usuario)
-    return None
-
-
 def _telemetria_motor_ia():
     estado_red = "Cargada en RAM" if _MODELO_CACHE is not None else "En espera (carga bajo demanda)"
     return (
-        "[b][color=#00f0ff]TELEMETRÍA NÚCLEO IA LIRIA 2.0:[/color][/b]\n"
-        f"• Red Neuronal NumPy: [b]{estado_red}[/b]\n"
+        "[b][color=#00f0ff]TELEMETRÍA NÚCLEO AUTÓNOMO LIRIA AI (SIN APIs):[/color][/b]\n"
+        f"• Red Neuronal Local NumPy: [b]{estado_red}[/b]\n"
         f"• Consultas en Caché Rápido: [b]{len(_CACHE_RESPUESTAS)}[/b]\n"
         f"• ID Dispositivo: [b]{obtener_id_dispositivo()}[/b]"
     )
+def _respuesta_conversacional_autonoma(texto, perfil=None):
+    nombre = (perfil or {}).get("nombre", "Socio")
+    rubro = (perfil or {}).get("negocio", "Liria AI")
+    low = texto.lower().strip()
+
+    if any(w in low for w in ("hola", "buenos dias", "buenos días", "buenas tardes", "buenas noches", "que tal", "qué tal")):
+        return f"¡Hola, {nombre}! Mi núcleo autónomo está al 100%. Puedo buscar en internet, controlar tu teléfono, revisar la tasa BCV o agendar tareas por ti."
+    if any(w in low for w in ("quien eres", "quién eres", "que eres", "qué eres")):
+        return f"Soy Liria AI 1000x PRO, tu asistente autónoma creada en Ciudad Guayana para impulsar {rubro}, operando 100% desde tu dispositivo sin APIs externas."
+    if any(w in low for w in ("gracias", "excelente", "perfecto", "genial", "brutal")):
+        return f"¡Siempre a la orden, {nombre}! ¿Qué otra tarea ejecutamos ahora?"
+
+    intencion, confianza = predecir_intencion(texto)
+    if confianza >= 0.55 and intencion != "desconocida":
+        return f"Entendido ({intencion}), {nombre}. Si quieres que busque datos en la web dime 'investiga {texto}', o dime 'ayuda' para ver mis controles."
+
+    return f"Te escucho, {nombre}. Si quieres que investigue eso en internet dime 'busca {texto}', o pídeme una acción directa en tu teléfono."
 
 def _responder_comando_unico(texto_usuario, historial_chat="", perfil=None):
     txt_raw = str(texto_usuario or "").strip()
@@ -143,7 +295,6 @@ def _responder_comando_unico(texto_usuario, historial_chat="", perfil=None):
     low_in = txt_limpio.lower()
     es_creador = bool(isinstance(perfil, dict) and perfil.get("creador")) and not es_trabajador_cobro()
 
-    # Caché rápido de 15s con limpieza automática de expirados
     ahora = time.time()
     clave_cache = f"{es_creador}:{low_in}"
     if clave_cache in _CACHE_RESPUESTAS:
@@ -152,11 +303,8 @@ def _responder_comando_unico(texto_usuario, historial_chat="", perfil=None):
             return resp_c
         del _CACHE_RESPUESTAS[clave_cache]
 
-    def _retornar_cacheado(respuesta, guardar=True):
-        if guardar and isinstance(respuesta, str):
-            expiradas = [k for k, (t_item, _) in _CACHE_RESPUESTAS.items() if time.time() - t_item >= 15.0]
-            for k in expiradas:
-                _CACHE_RESPUESTAS.pop(k, None)
+    def _retornar_cacheado(respuesta):
+        if isinstance(respuesta, str):
             if len(_CACHE_RESPUESTAS) >= 25:
                 _CACHE_RESPUESTAS.clear()
             _CACHE_RESPUESTAS[clave_cache] = (time.time(), respuesta)
@@ -168,7 +316,9 @@ def _responder_comando_unico(texto_usuario, historial_chat="", perfil=None):
     if low_in in ("estado ia", "salud ia", "telemetria ia", "telemetría ia"):
         return _telemetria_motor_ia()
 
-    # Comandos de auditoría y mantenimiento del Creador
+    if any(p in low_in for p in ("que hiciste hoy", "qué hiciste hoy", "reporte autonomo", "reporte autónomo", "bitacora", "bitácora")):
+        return leer_bitacora_servicio()
+
     if low_in in ("ver log errores", "ver errores internos", "diagnostico ia"):
         if not es_creador:
             return "ACCESO DENEGADO: Diagnóstico interno exclusivo del Creador."
@@ -188,7 +338,6 @@ def _responder_comando_unico(texto_usuario, historial_chat="", perfil=None):
             registrar_error_silencioso("REENTRENAR_IA", e)
             return f"No se pudo reentrenar el modelo: {e}"
 
-    # Licencias y claves pegadas directamente en el chat
     try:
         r_lic = procesar_licencias(txt_limpio)
         if r_lic:
@@ -196,85 +345,53 @@ def _responder_comando_unico(texto_usuario, historial_chat="", perfil=None):
     except Exception as e:
         registrar_error_silencioso("procesar_licencias", e)
 
-    if any(p in low_in for p in ("enciende la linterna", "encender linterna", "prende la linterna")):
-        return linterna_android(True)
-    if any(p in low_in for p in ("apaga la linterna", "apagar linterna")):
-        return linterna_android(False)
+    r_tiempo = _consultar_tiempo_local(low_in)
+    if r_tiempo:
+        return r_tiempo
 
-    if low_in.startswith(("abre ", "abrir ", "inicia ", "ejecuta ")):
-        res_app = abrir_app_android(low_in)
-        if res_app:
-            return res_app
+    r_mat = _calcular_matematica_local(txt_limpio)
+    if r_mat:
+        return r_mat
 
-    # Redes compañeras (Orion, Aether, Liria)
-    for nombre_red, red in (
-        ("red_companero_orion", consultar_red_orion),
-        ("red_companera_aether", consultar_red_aether),
-        ("red_companera_liria", consultar_red_companera),
-    ):
-        try:
-            r_red = red(txt_limpio)
-            if r_red:
-                return _retornar_cacheado(r_red)
-        except Exception as e:
-            registrar_error_silencioso(nombre_red, e)
+    r_agenda = _gestionar_contactos_y_agenda(txt_limpio)
+    if r_agenda:
+        return r_agenda
 
-    # Enrutamiento neuronal
-    intencion, confianza = predecir_intencion(txt_limpio)
-    r_neuronal = _enrutar_por_intencion(intencion, confianza, txt_limpio, perfil)
-    if r_neuronal:
-        return r_neuronal
+    r_prog = _agendar_tarea_autonoma(txt_limpio)
+    if r_prog:
+        return r_prog
 
-    if any(p in low_in for p in ("autodesarrollate", "autodesarróllate", "evoluciona", "estudia por tu cuenta")):
-        try:
-            return humanizar_respuesta(ejecutar_autodesarrollo(), txt_limpio)
-        except Exception as e:
-            registrar_error_silencioso("autodesarrollo", e)
-
-    if low_in.startswith(("busca en google ", "buscar en google ", "googlea ")):
-        consulta_web = re.sub(r"^(?:busca\s+en\s+google|buscar\s+en\s+google|googlea)\s+", "", txt_limpio, flags=re.IGNORECASE).strip()
-        if consulta_web:
-            try:
-                r_web = buscar_en_google(consulta_web)
-                if r_web:
-                    return r_web
-            except Exception as e:
-                registrar_error_silencioso("buscador_google", e)
+    orden_con_contacto = _resolver_contactos_en_orden(txt_limpio)
+    try:
+        r_android = procesar_accion_android(orden_con_contacto)
+        if r_android:
+            return r_android
+    except Exception as e:
+        registrar_error_silencioso("procesar_accion_android", e)
 
     try:
-        if es_pregunta_o_consulta(txt_limpio):
-            resp_q = responder_pregunta(txt_limpio)
-            if resp_q:
-                return humanizar_respuesta(resp_q, txt_limpio)
+        r_web = procesar_consulta_web(txt_limpio)
+        if r_web:
+            return _retornar_cacheado(r_web)
     except Exception as e:
-        registrar_error_silencioso("respondedor", e)
+        registrar_error_silencioso("procesar_consulta_web", e)
 
-    try:
-        r_hum = pensar_como_humano(txt_limpio, perfil)
-        if r_hum:
-            return r_hum
-    except Exception as e:
-        registrar_error_silencioso("cerebro_humano_liria", e)
-
-    return humanizar_respuesta(conversar_local(txt_limpio), txt_limpio)
-
+    return _respuesta_conversacional_autonoma(txt_limpio, perfil)
 
 def responder_comando(texto_usuario, historial_chat="", perfil=None):
     txt = str(texto_usuario or "").strip()
     if not txt:
         return "Dime en qué puedo ayudarte."
 
-    if len(txt) <= 180:
-        m_doble = re.split(
-            r"\s+(?:y\s+dime|y\s+también|y\s+tambien|además\s+dime|ademas\s+dime)\s+",
+    if len(txt) <= 220:
+        partes = re.split(
+            r"\s+(?:y\s+dime|y\s+también|y\s+tambien|además\s+dime|ademas\s+dime|y\s+luego)\s+",
             txt,
-            maxsplit=1,
+            maxsplit=2,
             flags=re.IGNORECASE,
         )
-        if len(m_doble) == 2 and len(m_doble[0].strip()) >= 4 and len(m_doble[1].strip()) >= 4:
-            r1 = _responder_comando_unico(m_doble[0], historial_chat, perfil)
-            r2 = _responder_comando_unico(m_doble[1], historial_chat, perfil)
-            return f"{r1}\n\n{r2}"
+        if len(partes) >= 2 and all(len(p.strip()) >= 4 for p in partes):
+            respuestas = [_responder_comando_unico(p.strip(), historial_chat, perfil) for p in partes]
+            return "\n\n".join(respuestas)
 
     return _responder_comando_unico(txt, historial_chat, perfil)
-

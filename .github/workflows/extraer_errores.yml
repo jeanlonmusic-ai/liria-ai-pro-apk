@@ -23,24 +23,29 @@ jobs:
 
       - name: Instalar dependencias de Buildozer
         run: |
+          sudo dpkg --add-architecture i386
           sudo apt-get update
-          sudo apt-get install -y git zip unzip openjdk-17-jdk python3-pip autoconf libtool pkg-config zlib1g-dev libncurses5-dev libncursesw5-dev libtinfo6 cmake libffi-dev libssl-dev
+          sudo apt-get install -y git zip unzip openjdk-17-jdk python3-pip autoconf libtool pkg-config zlib1g-dev libncurses5-dev libncursesw5-dev libtinfo6 cmake libffi-dev libssl-dev aidl libc6:i386 libncurses5:i386 libstdc++6:i386 zlib1g:i386
           pip install --upgrade buildozer cython==0.29.36 virtualenv
 
       - name: Ejecutar Buildozer y guardar log completo
         id: build
         continue-on-error: true
         run: |
-          buildozer -v android debug > build_completo.log 2>&1
+          yes | buildozer -v android debug > build_completo.log 2>&1
 
       - name: Filtrar solo los errores
         if: always()
         run: |
           echo "=== REPORTE DE ERRORES ($(date)) ===" > solo_errores.log
           if [ -f build_completo.log ]; then
-            grep -iE "error:|exception|traceback|fatal|failed|command failed|modulenotfounderror|syntaxerror|importerror" build_completo.log -C 3 >> solo_errores.log || echo "No se encontraron errores evidentes." >> solo_errores.log
+            echo "--- ÚLTIMAS 35 LÍNEAS DEL FALLO ---" >> solo_errores.log
+            tail -n 35 build_completo.log | sed 's/\x1b\[[0-9;]*m//g' >> solo_errores.log
+            echo "" >> solo_errores.log
+            echo "--- PALABRAS CLAVE DE ERROR ---" >> solo_errores.log
+            grep -iE "error:|exception|traceback|fatal|command failed|modulenotfounderror|syntaxerror|importerror" build_completo.log -C 2 | sed 's/\x1b\[[0-9;]*m//g' >> solo_errores.log || true
           else
-            echo "Buildozer no llegó a ejecutarse porque falló un paso anterior." >> solo_errores.log
+            echo "Buildozer no llegó a ejecutarse." >> solo_errores.log
           fi
 
       - name: Subir archivo solo_errores.log al repositorio

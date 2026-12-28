@@ -65,7 +65,6 @@ jobs:
           VIRTUALENV_WHEEL: "0.43.0"
         run: |
           set -o pipefail
-          sed -i 's/android.ndk = 25b/android.ndk = 26b/g' buildozer.spec
           sed -i 's/,wikipedia//g' buildozer.spec
           ENSUREPIP_DIR=$(python3 -c "import ensurepip, os; print(os.path.join(os.path.dirname(ensurepip.__file__), '_bundled'))")
           rm -f "$ENSUREPIP_DIR"/pip-*.whl

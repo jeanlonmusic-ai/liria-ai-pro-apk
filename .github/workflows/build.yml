@@ -78,7 +78,7 @@ jobs:
                           _orig_popen([venv_py, "-m", "pip", "install", "--no-index", "--find-links=/tmp/wheels_limpios", "--force-reinstall", "pip==24.2"]).wait()
                       args = list(args)
                       args[2] = args[2].replace("pip install -U pip", "pip --version")
-          super().__init__(args, *a, **kw)
+                  super().__init__(args, *a, **kw)
           subprocess.Popen = _PatchedPopen
           EOF
           yes | buildozer -v android debug 2>&1 | tee build.log

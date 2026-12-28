@@ -29,10 +29,10 @@ jobs:
       - name: Instalar dependencias Android
         run: |
           sudo apt-get update
-          sudo apt-get install -y git zip unzip openjdk-17-jdk autoconf libtool libltdl-dev pkg-config zlib1g-dev libncurses-dev cmake libffi-dev libssl-dev libtinfo6
+          sudo apt-get install -y git zip unzip openjdk-17-jdk autoconf automake gettext libtool libltdl-dev pkg-config zlib1g-dev libncurses-dev cmake libffi-dev libssl-dev libtinfo6
           sudo update-java-alternatives -s java-1.17.0-openjdk-amd64
-          sudo ln -sf $(which python3) /usr/bin/python3
           sudo ln -sf /usr/lib/x86_64-linux-gnu/libtinfo.so.6 /usr/lib/x86_64-linux-gnu/libtinfo.so.5
+
           python -m pip install --upgrade "pip==24.2" "setuptools==69.5.1" "wheel==0.43.0"
           python -m pip install buildozer "cython==0.29.36" "virtualenv==20.26.6" hatchling
           rm -rf ~/.local/share/virtualenv
@@ -64,6 +64,7 @@ jobs:
           VIRTUALENV_SETUPTOOLS: "69.5.1"
           VIRTUALENV_WHEEL: "0.43.0"
         run: |
+          set -o pipefail
           sed -i 's/android.ndk = 25b/android.ndk = 26b/g' buildozer.spec
           sed -i 's/,wikipedia//g' buildozer.spec
           ENSUREPIP_DIR=$(python3 -c "import ensurepip, os; print(os.path.join(os.path.dirname(ensurepip.__file__), '_bundled'))")

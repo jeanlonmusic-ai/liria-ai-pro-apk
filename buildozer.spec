@@ -8,7 +8,7 @@ source.exclude_dirs = tests, bin, .git, .github, .buildozer, archivos_viejos, ba
 source.exclude_patterns = fix_*.py, reparar_*.py, adaptar_*.py, solucionar_*.py, proteger_codigo.py, generar_identidad_visual.py, limpiar_no_conectados.py, *.md, LICENSE
 version = 1.1.0
 
-requirements = python3==3.11.9,kivy==2.3.0,numpy==1.26.4,pillow,requests,urllib3,certifi,openssl,sqlite3,android,pyjnius,plyer,beautifulsoup4,soupsieve
+requirements = python3==3.11.9,hostpython3==3.11.9,kivy==2.3.0,numpy==1.26.4,pillow,requests,urllib3,certifi,openssl,sqlite3,android,pyjnius,plyer,beautifulsoup4,soupsieve
 
 orientation = portrait
 services = liriaservice:servicio_liria.py:foreground:sticky

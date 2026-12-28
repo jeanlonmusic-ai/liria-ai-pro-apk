@@ -28,17 +28,18 @@ jobs:
           sudo apt-get install -y git zip unzip openjdk-17-jdk python3-pip autoconf libtool pkg-config zlib1g-dev libncurses5-dev libncursesw5-dev libtinfo6 cmake libffi-dev libssl-dev aidl libc6:i386 libncurses5:i386 libstdc++6:i386 zlib1g:i386
           pip install --upgrade buildozer cython==0.29.36 virtualenv
 
-      - name: Instalar Android SDK Build-Tools 34
+            - name: Instalar Android SDK Build-Tools 34
         run: |
-          mkdir -p ~/.buildozer/android/platform/android-sdk
-          yes | $ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager --sdk_root=$HOME/.buildozer/android/platform/android-sdk --licenses
-          $ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager --sdk_root=$HOME/.buildozer/android/platform/android-sdk "platform-tools" "platforms;android-34" "build-tools;34.0.0"
+          mkdir -p ~/.buildozer/android/platform/android-sdk/cmdline-tools
+          cp -r $ANDROID_SDK_ROOT/cmdline-tools/latest ~/.buildozer/android/platform/android-sdk/cmdline-tools/latest
+          ln -sfn ~/.buildozer/android/platform/android-sdk/cmdline-tools/latest ~/.buildozer/android/platform/android-sdk/tools
+          yes | ~/.buildozer/android/platform/android-sdk/tools/bin/sdkmanager --sdk_root=$HOME/.buildozer/android/platform/android-sdk --licenses
+          ~/.buildozer/android/platform/android-sdk/tools/bin/sdkmanager --sdk_root=$HOME/.buildozer/android/platform/android-sdk "platform-tools" "platforms;android-34" "build-tools;34.0.0"
 
       - name: Ejecutar Buildozer y guardar log completo
         id: build
         continue-on-error: true
         run: |
-          sed -i 's/.*android.accept_sdk_license.*/android.accept_sdk_license = True/' buildozer.spec
           buildozer -v android debug > build_completo.log 2>&1
 
       - name: Filtrar solo los errores

@@ -47,11 +47,8 @@ jobs:
         run: |
           echo "=== REPORTE DE ERRORES ($(date)) ===" > solo_errores.log
           if [ -f build_completo.log ]; then
-            echo "--- ÚLTIMAS 40 LÍNEAS DEL FALLO ---" >> solo_errores.log
-            tail -n 40 build_completo.log | sed 's/\x1b\[[0-9;]*m//g' >> solo_errores.log
-            echo "" >> solo_errores.log
-            echo "--- PALABRAS CLAVE DE ERROR ---" >> solo_errores.log
-            grep -iE "error:|exception|traceback|fatal|command failed|modulenotfounderror|syntaxerror|importerror" build_completo.log -C 2 | sed 's/\x1b\[[0-9;]*m//g' >> solo_errores.log || true
+            echo "--- CAUSA EXACTA ANTES DE COMMAND FAILED ---" >> solo_errores.log
+            grep -B 45 "# Command failed:" build_completo.log | sed 's/\x1b\[[0-9;]*m//g' >> solo_errores.log || tail -n 50 build_completo.log | sed 's/\x1b\[[0-9;]*m//g' >> solo_errores.log
           else
             echo "Buildozer no llegó a ejecutarse." >> solo_errores.log
           fi

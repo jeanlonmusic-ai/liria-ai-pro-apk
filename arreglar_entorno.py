@@ -1,45 +1,38 @@
 import glob
 import os
 import shutil
-import site
+import subprocess
 import sys
 
-def configurar_sitecustomize():
-    # 1. Borrar cualquier venv roto previo si existe
+def limpiar_y_reparar():
+    # 1. Borrar cualquier venv roto previo en .buildozer
     for venv_viejo in glob.glob(".buildozer/**/venv", recursive=True):
+        print(f"Eliminando venv roto: {venv_viejo}")
         shutil.rmtree(venv_viejo, ignore_errors=True)
 
-    # 2. Codigo que se ejecutara automaticamente al iniciar CUALQUIER proceso Python
-    hook_code = f'''import os, shutil, subprocess, sys
+    # 2. Borrar la cache corrupta de virtualenv (donde saca el pip mezclado)
+    rutas_cache = [
+        os.path.expanduser("~/.local/share/virtualenv"),
+        os.path.expanduser("~/.cache/pip"),
+        os.path.expanduser("~/.cache/virtualenv"),
+    ]
+    for c in rutas_cache:
+        if os.path.exists(c):
+            print(f"Eliminando cache corrupta: {c}")
+            shutil.rmtree(c, ignore_errors=True)
 
-# A) Si este proceso se esta ejecutando dentro del venv de p4a y su pip esta roto, repararlo antes de importar pip
-if "build/venv" in sys.prefix:
-    sp = os.path.join(sys.prefix, "lib", f"python{{sys.version_info.major}}.{{sys.version_info.minor}}", "site-packages")
-    marker = os.path.join(sp, ".pip_reparado")
-    if os.path.isdir(sp) and not os.path.exists(marker):
-        for item in os.listdir(sp):
-            if item.startswith("pip"):
-                ruta = os.path.join(sp, item)
-                if os.path.isdir(ruta):
-                    shutil.rmtree(ruta, ignore_errors=True)
-                else:
-                    os.remove(ruta)
-        subprocess.check_call([
-            "{sys.executable}", "-m", "pip", "install", "--no-cache-dir",
-            "--target", sp, "pip==24.2", "setuptools==69.5.1", "wheel==0.43.0"
-        ])
-        with open(marker, "w") as f:
-            f.write("ok")
-'''
+    # 3. Reinstalar virtualenv y pip limpios en el runner
+    subprocess.check_call([
+        sys.executable, "-m", "pip", "install", "--no-cache-dir", "--force-reinstall",
+        "pip==24.2", "virtualenv==20.26.6"
+    ])
 
-    # 3. Instalar sitecustomize.py en TODAS las rutas site-packages (sistema + ~/.local)
-    rutas = list(site.getsitepackages()) + [site.getusersitepackages()]
-    for ruta in rutas:
-        if os.path.isdir(ruta):
-            destino = os.path.join(ruta, "sitecustomize.py")
-            with open(destino, "w", encoding="utf-8") as f:
-                f.write(hook_code)
-            print(f"Hook instalado en: {destino}")
+    # 4. Pre-generar la semilla limpia de virtualenv con pip==24.2
+    subprocess.check_call([
+        sys.executable, "-m", "virtualenv", "--pip", "24.2", "--reset-app-data", "/tmp/test_venv_limpio"
+    ])
+    shutil.rmtree("/tmp/test_venv_limpio", ignore_errors=True)
+    print("Entorno y semilla de virtualenv reparados al 100%.")
 
 if __name__ == "__main__":
-    configurar_sitecustomize()
+    limpiar_y_reparar()

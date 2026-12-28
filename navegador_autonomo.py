@@ -143,7 +143,7 @@ def convertir_divisa_bcv(texto):
 def buscar_noticias_rss(tema="Venezuela"):
     q = str(tema or "Venezuela").strip()
     try:
-        url_rss = f"https://google.com{urllib.parse.quote(q)}&hl=es-419&gl=VE&ceid=VE:es-419"
+        url_rss = "https://google.com" + urllib.parse.quote(q) + "&hl=es-419&gl=VE&ceid=VE:es-419"
         xml_raw = _descargar(url_rss, timeout=10)
         root = ET.fromstring(xml_raw)
         titulares = []
@@ -167,7 +167,7 @@ def buscar_wikipedia_es(tema):
         return "Indica qué concepto deseas consultar."
     try:
         slug = urllib.parse.quote(q.replace(" ", "_"))
-        html = _descargar(f"https://wikipedia.org{slug}", timeout=10)
+        html = _descargar("https://wikipedia.org" + slug, timeout=10)
         soup = BeautifulSoup(html, "html.parser")
         parrafos = []
         for p in soup.select("div.mw-parser-output > p"):
@@ -282,7 +282,7 @@ def buscar_web_sin_api(consulta, profundo=False):
 def consultar_clima_web(ciudad="Puerto Ordaz"):
     c = str(ciudad or "Puerto Ordaz").strip()
     try:
-        url_clima = f"https://wttr.in{urllib.parse.quote(c)}?format=%l:+%c+%t+(Sensación+%f),+Humedad+%h,+Viento+%w&lang=es"
+        url_clima = "https://wttr.in" + urllib.parse.quote(c) + "?format=%l:+%c+%t+(Sensación+%f),+Humedad+%h,+Viento+%w&lang=es"
         info = _limpiar_texto(_descargar(url_clima, timeout=8), max_len=200)
         if info and "Unknown" not in info and "<html" not in info.lower():
             _guardar_memoria(f"clima_{c.lower()}", info)

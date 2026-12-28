@@ -1,6 +1,7 @@
 name: Limpiar archivos no conectados
 
 on:
+  push:
   workflow_dispatch:
 
 permissions:

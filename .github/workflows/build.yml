@@ -19,7 +19,7 @@ jobs:
       - name: Configurar Python
         uses: actions/setup-python@v6
         with:
-          python-version: '3.10'
+          python-version: '3.11'
 
       - name: Liberar espacio en disco
         run: |
@@ -66,7 +66,19 @@ jobs:
         run: |
           sed -i 's/android.ndk = 25b/android.ndk = 26b/g' buildozer.spec
           sed -i 's/,wikipedia//g' buildozer.spec
+          mkdir -p /tmp/bin_limpio
+          cat << 'EOF' > /tmp/bin_limpio/virtualenv
+          #!/usr/bin/env bash
+          python3 -m virtualenv --no-download --extra-search-dir=/tmp/wheels_limpios --pip=24.2 "$@"
+          VENV_DIR="${@: -1}"
+          if [ -f "$VENV_DIR/bin/python" ]; then
+            "$VENV_DIR/bin/python" -m pip install --no-index --find-links=/tmp/wheels_limpios --force-reinstall "pip==24.2"
+          fi
+          EOF
+          chmod +x /tmp/bin_limpio/virtualenv
+          export PATH="/tmp/bin_limpio:$PATH"
           yes | buildozer -v android debug 2>&1 | tee build.log
+
 
       - name: Mostrar solo errores en pantalla
         if: failure()

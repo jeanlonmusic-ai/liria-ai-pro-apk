@@ -31,7 +31,6 @@ jobs:
           sudo apt-get install -y git zip unzip openjdk-17-jdk autoconf automake gettext libtool libltdl-dev pkg-config zlib1g-dev libncurses-dev cmake libffi-dev libssl-dev libtinfo6
           sudo update-java-alternatives -s java-1.17.0-openjdk-amd64
           sudo ln -sf /usr/lib/x86_64-linux-gnu/libtinfo.so.6 /usr/lib/x86_64-linux-gnu/libtinfo.so.5
-
           python -m pip install --upgrade "pip==24.2" "setuptools==69.5.1" "wheel==0.43.0"
           python -m pip install buildozer "cython==0.29.36" "virtualenv==20.26.6" hatchling
           rm -rf ~/.local/share/virtualenv
@@ -41,7 +40,7 @@ jobs:
       - name: Instalar Android SDK Build-Tools 34.0.0
         run: |
           mkdir -p ~/.buildozer/android/platform/android-sdk/cmdline-tools
-          curl -fSL https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip -o cmdtools.zip
+          curl -fSL https://google.com -o cmdtools.zip
           unzip -q cmdtools.zip -d ~/.buildozer/android/platform/android-sdk/cmdline-tools
           mv ~/.buildozer/android/platform/android-sdk/cmdline-tools/cmdline-tools ~/.buildozer/android/platform/android-sdk/cmdline-tools/latest
           rm -f cmdtools.zip
@@ -65,9 +64,22 @@ jobs:
         run: |
           set -o pipefail
           sed -i 's/,wikipedia//g' buildozer.spec
-          ENSUREPIP_DIR=$(python3 -c "import ensurepip, os; print(os.path.join(os.path.dirname(ensurepip.__file__), '_bundled'))")
-          rm -f "$ENSUREPIP_DIR"/pip-*.whl
-          cp /tmp/wheels_limpios/pip-24.2-py3-none-any.whl "$ENSUREPIP_DIR/"
+          SITE_PKG=$(python3 -c "import site; print(site.getsitepackages()[0])")
+          cat << 'EOF' > "$SITE_PKG/sitecustomize.py"
+import subprocess, os
+_orig_popen = subprocess.Popen
+class _PatchedPopen(_orig_popen):
+    def __init__(self, args, *a, **kw):
+        if isinstance(args, list) and len(args) >= 3 and "source venv/bin/activate" in str(args[2]):
+            cwd = kw.get("cwd", ".")
+            venv_py = os.path.join(cwd, "venv", "bin", "python")
+            if os.path.exists(venv_py):
+                _orig_popen([venv_py, "-m", "pip", "install", "--no-index", "--find-links=/tmp/wheels_limpios", "--force-reinstall", "pip==24.2"]).wait()
+                args = list(args)
+                args[2] = args[2].replace("pip install -U pip", "pip --version")
+        super().__init__(args, *a, **kw)
+subprocess.Popen = _PatchedPopen
+EOF
           yes | buildozer -v android debug 2>&1 | tee build.log
 
       - name: Mostrar solo errores en pantalla

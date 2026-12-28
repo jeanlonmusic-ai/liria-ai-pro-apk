@@ -8,7 +8,7 @@ source.exclude_dirs = tests, bin, .git, .github, .buildozer, archivos_viejos, ba
 source.exclude_patterns = fix_*.py, reparar_*.py, adaptar_*.py, solucionar_*.py, proteger_codigo.py, generar_identidad_visual.py, limpiar_no_conectados.py, *.md, LICENSE
 version = 1.1.0
 
-requirements = python3,kivy==2.3.0,numpy,pillow,requests,urllib3,certifi,openssl,sqlite3,android,pyjnius,plyer,beautifulsoup4,soupsieve
+requirements = python3==3.11.9,kivy==2.3.0,numpy==1.26.4,pillow,requests,urllib3,certifi,openssl,sqlite3,android,pyjnius,plyer,beautifulsoup4,soupsieve
 
 orientation = portrait
 services = liriaservice:servicio_liria.py:foreground:sticky
@@ -24,7 +24,7 @@ android.permissions = INTERNET,ACCESS_NETWORK_STATE,ACCESS_WIFI_STATE,CAMERA,REC
 
 android.api = 34
 android.minapi = 24
-android.ndk = 26b
+android.ndk = 25b
 android.build_tools = 34.0.0
 android.archs = arm64-v8a, armeabi-v7a
 android.allow_backup = True
@@ -41,7 +41,7 @@ android.softinput_mode = adjustResize
 android.activity_config_changes = keyboardHidden,orientation,screenSize,screenLayout,smallestScreenSize
 android.no-byte-compile-python = False
 
-p4a.branch = develop
+p4a.branch = release-2024.01.21
 
 [buildozer]
 log_level = 2

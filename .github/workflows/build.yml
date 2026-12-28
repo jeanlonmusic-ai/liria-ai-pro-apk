@@ -66,19 +66,10 @@ jobs:
         run: |
           sed -i 's/android.ndk = 25b/android.ndk = 26b/g' buildozer.spec
           sed -i 's/,wikipedia//g' buildozer.spec
-          mkdir -p /tmp/bin_limpio
-          cat << 'EOF' > /tmp/bin_limpio/virtualenv
-          #!/usr/bin/env bash
-          python3 -m virtualenv --no-download --extra-search-dir=/tmp/wheels_limpios --pip=24.2 "$@"
-          VENV_DIR="${@: -1}"
-          if [ -f "$VENV_DIR/bin/python" ]; then
-            "$VENV_DIR/bin/python" -m pip install --no-index --find-links=/tmp/wheels_limpios --force-reinstall "pip==24.2"
-          fi
-          EOF
-          chmod +x /tmp/bin_limpio/virtualenv
-          export PATH="/tmp/bin_limpio:$PATH"
+          ENSUREPIP_DIR=$(python3 -c "import ensurepip, os; print(os.path.join(os.path.dirname(ensurepip.__file__), '_bundled'))")
+          rm -f "$ENSUREPIP_DIR"/pip-*.whl
+          cp /tmp/wheels_limpios/pip-24.2-py3-none-any.whl "$ENSUREPIP_DIR/"
           yes | buildozer -v android debug 2>&1 | tee build.log
-
 
       - name: Mostrar solo errores en pantalla
         if: failure()

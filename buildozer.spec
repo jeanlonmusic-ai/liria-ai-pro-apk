@@ -41,7 +41,7 @@ android.softinput_mode = adjustResize
 android.activity_config_changes = keyboardHidden,orientation,screenSize,screenLayout,smallestScreenSize
 android.no-byte-compile-python = False
 
-p4a.branch = release-2024.01.21
+p4a.branch = master
 
 [buildozer]
 log_level = 2

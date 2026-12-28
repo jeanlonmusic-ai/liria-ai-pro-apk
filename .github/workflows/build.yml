@@ -58,31 +58,7 @@ jobs:
         run: |
           set -o pipefail
           sed -i 's/,wikipedia//g' buildozer.spec
-          SITE_PKG=$(python3 -c "import site; print(site.getsitepackages()[0])")
-          python3 -c '
-          import pathlib, textwrap
-          code = textwrap.dedent("""
-          import subprocess, os, sys, shutil, glob
-          _orig_popen = subprocess.Popen
-          class _PatchedPopen(_orig_popen):
-              def __init__(self, args, *a, **kw):
-                  if isinstance(args, list) and len(args) >= 3 and "source venv/bin/activate && pip install -U pip" in str(args[2]):
-                      cwd = kw.get("cwd", ".")
-                      venv_dir = os.path.join(cwd, "venv")
-                      if os.path.exists(venv_dir):
-                          for p in glob.glob(os.path.join(venv_dir, "lib", "python*", "site-packages", "pip*")):
-                              shutil.rmtree(p, ignore_errors=True)
-                          subprocess.check_call([
-                              sys.executable, "-m", "pip", "install", "--upgrade",
-                              "--target", glob.glob(os.path.join(venv_dir, "lib", "python*", "site-packages"))[0],
-                              "pip==24.2", "setuptools==69.5.1", "wheel==0.43.0"
-                          ])
-                      args = list(args)
-                      args[2] = args[2].replace("pip install -U pip", "pip --version")
-                  super().__init__(args, *a, **kw)
-          subprocess.Popen = _PatchedPopen
-          """).lstrip()
-          pathlib.Path("'"$SITE_PKG"'/sitecustomize.py").write_text(code)
+          python3 arreglar_entorno.py
           '
           yes | buildozer -v android debug 2>&1 | tee build.log
 

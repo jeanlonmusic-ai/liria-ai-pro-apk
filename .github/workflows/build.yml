@@ -33,8 +33,8 @@ jobs:
           sudo update-java-alternatives -s java-1.17.0-openjdk-amd64
           sudo ln -sf $(which python3) /usr/bin/python3
           sudo ln -sf /usr/lib/x86_64-linux-gnu/libtinfo.so.6 /usr/lib/x86_64-linux-gnu/libtinfo.so.5
-          python -m pip install --upgrade pip==24.2 "setuptools<70" wheel
-          python -m pip install buildozer "cython==0.29.36" "virtualenv<20.27.0" hatchling flit_core packaging tomli meson-python ninja
+          python -m pip install --upgrade "pip==24.2" "setuptools==69.5.1" "wheel==0.43.0"
+          python -m pip install buildozer "cython==0.29.36" "virtualenv==20.26.6" hatchling
 
       - name: Instalar Android SDK Build-Tools 34.0.0
         run: |
@@ -53,6 +53,9 @@ jobs:
           python generar_identidad_visual.py
 
       - name: Compilar APK con Buildozer
+        env:
+          VIRTUALENV_DOWNLOAD: "false"
+          VIRTUALENV_NO_DOWNLOAD: "1"
         run: |
           sed -i 's/android.ndk = 25b/android.ndk = 26b/g' buildozer.spec
           sed -i 's/,wikipedia//g' buildozer.spec

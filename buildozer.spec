@@ -22,7 +22,7 @@ android.presplash_color = #080d18
 
 android.permissions = INTERNET,ACCESS_NETWORK_STATE,ACCESS_WIFI_STATE,CAMERA,RECORD_AUDIO,MODIFY_AUDIO_SETTINGS,BLUETOOTH,BLUETOOTH_SCAN,BLUETOOTH_CONNECT,VIBRATE,WAKE_LOCK,RECEIVE_BOOT_COMPLETED,FOREGROUND_SERVICE,FOREGROUND_SERVICE_DATA_SYNC,FOREGROUND_SERVICE_SPECIAL_USE,POST_NOTIFICATIONS,CALL_PHONE,SET_ALARM,READ_EXTERNAL_STORAGE,WRITE_EXTERNAL_STORAGE,READ_MEDIA_IMAGES,READ_MEDIA_VIDEO,READ_MEDIA_AUDIO,SYSTEM_ALERT_WINDOW,QUERY_ALL_PACKAGES
 android.manifest.intent_filters = 
-android.extra_manifest_xml = <queries><intent><action android:name="android.intent.action.TTS_SERVICE" /></intent><intent><action android:name="android.speech.RecognitionService" /></intent></queries>
+android.extra_manifest_xml = %(source.dir)s/extra_manifest.xml
 
 android.api = 34
 android.minapi = 24

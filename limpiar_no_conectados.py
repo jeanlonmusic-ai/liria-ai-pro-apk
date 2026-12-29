@@ -3,9 +3,16 @@ import os
 import shutil
 
 # Archivos raíz desde donde empieza el rastreo y archivos críticos que nunca se deben mover
-ARCHIVOS_INICIO = ["main.py", "asistente_ia.py", "entrenar_asistente.py"]
+ARCHIVOS_INICIO = ["main.py", "asistente_ia.py", "entrenar_asistente.py", "servicio_liria.py"]
 ARCHIVOS_PROTEGIDOS = {
     "main.py", "asistente_ia.py", "entrenar_asistente.py",
+    "rutas_sistema.py", "tema_liria.py", "pantalla_acceso.py",
+    "android_nativo.py", "permisos_android.py", "servicio_liria.py",
+    "memoria_autonoma.py", "navegador_autonomo.py", "estado_vital_liria.py",
+    "conciencia_viva.py", "licencias.py", "datos_pago.py", "urls_config.py",
+    "pases_promo.py", "perfiles_trabajo.py", "identidad_creador.py",
+    "doble_biometria_creador.py", "respaldo_usuario.py",
+    "generar_identidad_visual.py", "arreglar_entorno.py",
     "limpiar_no_conectados.py", "buildozer.spec", "datos_asistente.json",
     "modelo_asistente.npz", "README.md", "LICENSE", ".gitignore"
 }
@@ -62,3 +69,4 @@ def main():
 
 if __name__ == "__main__":
     main()
+

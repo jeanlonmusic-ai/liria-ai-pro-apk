@@ -525,7 +525,6 @@ def abrir_app_android(comando_o_nombre):
             _registrar_error_nativo("abrir_app_android", e)
             return f"No pude abrir {limpio}: {e}"
     return f"Abriendo {limpio}..."
-
 def abrir_url_android(url):
     u = str(url or "").strip()
     if not u:
@@ -601,6 +600,18 @@ def crear_alarma_android(hora, minuto=0, etiqueta="Liria AI"):
 def procesar_accion_android(texto):
     t = str(texto or "").strip()
     low = t.lower()
+
+    if low in ("activar fonador", "modo fonador", "voz fonador", "aparato fonador"):
+        from dsp_vocal_liria import alternar_modo_fonador, hablar_con_aparato_fonador
+        alternar_modo_fonador(True)
+        hablar_con_aparato_fonador("Aparato fonador propio de Liria activado.", es_creador=True)
+        return "Aparato fonador propio activado: ahora sintetizo cada fonema con mi tracto vocal en NumPy."
+
+    if low in ("desactivar fonador", "voz humana", "modo voz humana"):
+        from dsp_vocal_liria import alternar_modo_fonador
+        alternar_modo_fonador(False)
+        hablar_android("Modo de voz humana restaurado.")
+        return "Modo híbrido restaurado: usando voz humana principal."
 
     if low in ("probar audio", "estado audio", "diagnostico audio", "diagnóstico audio"):
         reiniciar_tts_android()

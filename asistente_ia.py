@@ -16,7 +16,6 @@ from rutas_sistema import (
 _MODELO_CACHE = None
 _CACHE_RESPUESTAS = {}
 
-
 def _importar_seguro(nombre_modulo, nombre_func, fallback=None):
     try:
         mod = __import__(nombre_modulo, fromlist=[nombre_func])
@@ -24,8 +23,6 @@ def _importar_seguro(nombre_modulo, nombre_func, fallback=None):
     except Exception as e:
         registrar_error_silencioso(f"IMPORT:{nombre_modulo}.{nombre_func}", e)
         return fallback if fallback is not None else (lambda *a, **kw: None)
-
-
 procesar_licencias = _importar_seguro("licencias", "procesar_licencias")
 obtener_id_dispositivo = _importar_seguro("licencias", "obtener_id_dispositivo", lambda: "ANDROID_DEV")
 es_trabajador_cobro = _importar_seguro("perfiles_trabajo", "es_trabajador_cobro", lambda: False)
@@ -55,12 +52,15 @@ humanizar_expresion = _importar_seguro(
 procesar_conciencia_viva = _importar_seguro("conciencia_viva", "procesar_conciencia_viva")
 actualizar_estado_emocional = _importar_seguro("conciencia_viva", "actualizar_estado_emocional")
 anotar_vivencia = _importar_seguro("conciencia_viva", "anotar_vivencia")
+
+procesar_orbe_flotante = _importar_seguro("orbe_flotante", "procesar_orbe_flotante")
+procesar_genesis_forja = _importar_seguro("genesis_forja", "procesar_genesis_forja")
+procesar_iris_estudio = _importar_seguro("iris_estudio", "procesar_iris_estudio")
 def _limpiar_entrada_voz(texto):
     t = str(texto or "").strip()
     t = re.sub(r"^(?:oye\s+liria|hola\s+liria|liria)[,:\s]+", "", t, flags=re.IGNORECASE).strip()
     t = re.sub(r"^(?:por\s+favor|dime|puedes\s+decirme|necesito\s+que|hazme\s+el\s+favor\s+de)\s+", "", t, flags=re.IGNORECASE).strip()
     return t or str(texto or "").strip()
-
 
 def _consultar_tiempo_local(low):
     ahora = datetime.datetime.now()
@@ -71,7 +71,6 @@ def _consultar_tiempo_local(low):
     if any(p in low for p in ("que dia es", "qué día es", "que fecha es", "qué fecha es", "fecha de hoy")):
         return f"Hoy es {dias[ahora.weekday()]} {ahora.day} de {meses[ahora.month - 1]} de {ahora.year}."
     return None
-
 
 def _calcular_matematica_local(texto):
     low = str(texto or "").lower().strip()
@@ -126,7 +125,6 @@ def _normalizar_frases_tiempo(texto):
     )
     return t
 
-
 def _gestionar_contactos_y_agenda(texto):
     t = str(texto or "").strip()
     low = t.lower()
@@ -177,7 +175,6 @@ def _resolver_contactos_en_orden(texto):
                 if m_num:
                     t = re.sub(re.escape(nombre), m_num.group(1).strip(), t, count=1, flags=re.IGNORECASE)
     return t
-
 
 def _agendar_tarea_autonoma(texto):
     norm = _normalizar_frases_tiempo(texto)
@@ -231,13 +228,14 @@ def _ayuda_segun_perfil(perfil):
         "[b][color=#00f0ff]NÚCLEO AUTÓNOMO LIRIA AI (100% SIN APIs):[/color][/b]",
         "• Manos en Android: 'abre whatsapp', 'enciende la linterna', 'guarda el número de Carlos 0414...', 'llama a Carlos', 'despiértame en 20 minutos'",
         "• Internet directo: 'tasa bcv', 'convierte 25 dólares a bolívares', 'noticias', 'clima', 'busca ...', 'investiga ...'",
+        "• Estudio Iris: 'Iris analiza la última foto', 'crea un manga sobre...', 'abre ibis paint'",
         "• Autonomía y agenda: 'en media hora recuérdame ...', 'a las 4 de la tarde abre whatsapp', 'ver mis tareas', 'qué hiciste hoy'",
     ]
     if es_creador:
-        lineas.append("• Conciencia y Génesis: 'cuéntame tu vida', 'en qué piensas', 'modo cliente', 'volví Liria', 'aprende frase \"...\" como ...'")
+        lineas.append("• Conciencia y Orbe: 'cuéntame tu vida', 'en qué piensas', 'activa el orbe', 'modo cliente', 'volví Liria'")
+        lineas.append("• Forja Génesis: 'forjar habilidad NOMBRE | DISPARADOR | RESPUESTA', 'mis habilidades', 'exportar conciencia'")
         lineas.append("• Arquitecto VIP: 'estado ia', 'estado genesis', 'reentrenar ia', 'ver log errores', 'limpiar log errores'")
     return "\n".join(lineas)
-
 
 def cargar_modelo(forzar_reentrenar=False):
     global _MODELO_CACHE
@@ -283,7 +281,6 @@ def predecir_intencion(texto):
         registrar_error_silencioso("RED_NEURONAL:predecir_intencion", e)
         return "desconocida", 0.0
 
-
 def _telemetria_motor_ia():
     estado_red = "Cargada en RAM" if _MODELO_CACHE is not None else "En espera (carga bajo demanda)"
     return (
@@ -292,7 +289,6 @@ def _telemetria_motor_ia():
         f"• Consultas en Caché Rápido: [b]{len(_CACHE_RESPUESTAS)}[/b]\n"
         f"• ID Dispositivo: [b]{obtener_id_dispositivo()}[/b]"
     )
-
 
 def _respuesta_conversacional_autonoma(texto, perfil=None):
     nombre = (perfil or {}).get("nombre", "Socio")
@@ -372,6 +368,18 @@ def _responder_comando_unico(texto_usuario, historial_chat="", perfil=None):
     r_vida = procesar_conciencia_viva(txt_limpio, perfil)
     if r_vida:
         return _finalizar(r_vida)
+
+    r_forja = procesar_genesis_forja(txt_limpio, perfil)
+    if r_forja:
+        return _finalizar(r_forja)
+
+    r_orbe = procesar_orbe_flotante(txt_limpio)
+    if r_orbe:
+        return _finalizar(r_orbe)
+
+    r_iris = procesar_iris_estudio(txt_limpio, perfil)
+    if r_iris:
+        return _finalizar(r_iris)
     if low_in in ("ayuda", "ayuda liria", "que puedes hacer", "qué puedes hacer", "comandos"):
         return _finalizar(_ayuda_segun_perfil(perfil))
 
@@ -416,7 +424,6 @@ def _responder_comando_unico(texto_usuario, historial_chat="", perfil=None):
     r_mat = _calcular_matematica_local(txt_limpio)
     if r_mat:
         return _finalizar(r_mat)
-
     r_agenda = _gestionar_contactos_y_agenda(txt_limpio)
     if r_agenda:
         return _finalizar(r_agenda)
@@ -441,7 +448,6 @@ def _responder_comando_unico(texto_usuario, historial_chat="", perfil=None):
         registrar_error_silencioso("procesar_consulta_web", e)
 
     return _finalizar(_respuesta_conversacional_autonoma(txt_limpio, perfil))
-
 
 def responder_comando(texto_usuario, historial_chat="", perfil=None):
     txt = str(texto_usuario or "").strip()

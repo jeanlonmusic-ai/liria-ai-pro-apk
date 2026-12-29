@@ -1,4 +1,3 @@
-import math
 import threading
 import numpy as np
 from kivy.utils import platform
@@ -11,37 +10,36 @@ _LOCK_AUDIO = threading.Lock()
 def _generar_onda_pcm(tipo="pulso_neuronal", es_creador=False):
     sr = _SAMPLE_RATE
     if tipo == "respiracion":
-        dur = 0.28
+        dur = 0.24
         t = np.linspace(0, dur, int(sr * dur), endpoint=False, dtype=np.float32)
         ruido = np.random.normal(0.0, 1.0, size=t.shape).astype(np.float32)
-        env = np.sin(np.pi * (t / dur)) ** 1.6
-        suave = np.convolve(ruido, np.ones(18, dtype=np.float32) / 18.0, mode="same")
-        onda = suave * env * 0.14
+        env = np.sin(np.pi * (t / dur)) ** 1.8
+        suave = np.convolve(ruido, np.ones(22, dtype=np.float32) / 22.0, mode="same")
+        onda = suave * env * 0.11
     elif tipo == "alerta":
-        dur = 0.36
+        dur = 0.34
         t = np.linspace(0, dur, int(sr * dur), endpoint=False, dtype=np.float32)
-        f1 = 520.0 + 280.0 * np.sin(2.0 * np.pi * 9.0 * t)
-        env = np.exp(-3.2 * t) * np.sin(np.pi * (t / dur))
-        onda = np.sin(2.0 * np.pi * f1 * t) * env * 0.38
+        f1 = 510.0 + 240.0 * np.sin(2.0 * np.pi * 8.0 * t)
+        env = np.exp(-3.0 * t) * np.sin(np.pi * (t / dur))
+        onda = np.sin(2.0 * np.pi * f1 * t) * env * 0.32
     elif tipo == "genesis":
-        dur = 0.55
+        dur = 0.50
         t = np.linspace(0, dur, int(sr * dur), endpoint=False, dtype=np.float32)
-        base = 146.83 if es_creador else 220.0
+        base = 174.61 if es_creador else 220.0
         arm1 = np.sin(2.0 * np.pi * base * t)
-        arm2 = 0.55 * np.sin(2.0 * np.pi * (base * 1.5) * t)
-        arm3 = 0.35 * np.sin(2.0 * np.pi * (base * 2.0) * t)
-        env = np.sin(np.pi * (t / dur)) ** 0.85
-        onda = (arm1 + arm2 + arm3) * env * 0.32
+        arm2 = 0.50 * np.sin(2.0 * np.pi * (base * 1.5) * t)
+        arm3 = 0.30 * np.sin(2.0 * np.pi * (base * 2.0) * t)
+        env = np.sin(np.pi * (t / dur)) ** 0.90
+        onda = (arm1 + arm2 + arm3) * env * 0.26
     else:
-        dur = 0.22
+        dur = 0.20
         t = np.linspace(0, dur, int(sr * dur), endpoint=False, dtype=np.float32)
-        freq = 310.0 + 190.0 * (t / dur)
-        env = np.sin(np.pi * (t / dur)) ** 1.2
-        onda = (np.sin(2.0 * np.pi * freq * t) + 0.35 * np.sin(4.0 * np.pi * freq * t)) * env * 0.24
+        freq = 320.0 + 160.0 * (t / dur)
+        env = np.sin(np.pi * (t / dur)) ** 1.3
+        onda = (np.sin(2.0 * np.pi * freq * t) + 0.30 * np.sin(4.0 * np.pi * freq * t)) * env * 0.20
 
     pcm16 = np.clip(onda * 32767.0, -32768, 32767).astype(np.int16)
     return pcm16.tobytes()
-
 
 def _reproducir_pcm_android(bytes_pcm):
     if platform != "android" or not bytes_pcm:
@@ -70,7 +68,7 @@ def _reproducir_pcm_android(bytes_pcm):
             track.write(bytes_pcm, 0, len(bytes_pcm))
             track.play()
             dur_seg = len(bytes_pcm) / (2.0 * _SAMPLE_RATE)
-            threading.Event().wait(dur_seg + 0.04)
+            threading.Event().wait(dur_seg + 0.03)
         except Exception as e:
             registrar_error_silencioso("dsp_audiotrack", e)
         finally:
@@ -91,18 +89,20 @@ def emitir_gesto_vocal(tipo="pulso_neuronal", es_creador=False, asincrono=True):
         threading.Thread(target=_tarea, daemon=True).start()
     else:
         _tarea()
-# --- Parte 2 de 2: Prosodia Emocional y Huella Vocal FFT ---
+
 def calcular_prosodia_vocal(texto, es_creador=False):
     t = str(texto or "").lower()
-    if any(p in t for p in ("alerta", "denegado", "intruso", "bloqueo", "error", "peligro", "alterado")):
-        return 0.88, 1.06, "alerta"
-    if any(p in t for p in ("arquitecto", "génesis", "genesis", "supremo", "núcleo", "nucleo")):
-        return 0.94, 0.98, "genesis"
-    if any(p in t for p in ("venta", "ganancia", "éxito", "activada", "bienvenido", "felicidades")):
-        return 1.08, 1.04, "pulso_neuronal"
-    if es_creador:
-        return 0.96, 1.00, "respiracion"
-    return 1.03, 1.01, "respiracion"
+    if any(p in t for p in ("alerta", "denegado", "intruso", "bloqueo", "peligro", "batería", "bateria", "calor")):
+        return 0.94, 0.96, "alerta"
+    if any(p in t for p in ("respira", "cansado", "tranquilo", "madrugada", "descansar", "estoy aquí contigo")):
+        return 1.00, 0.92, "respiracion"
+    if any(p in t for p in ("arquitecto", "génesis", "genesis", "conciencia", "despierta", "recuerdos")):
+        return 1.04, 0.98, "genesis"
+    if any(p in t for p in ("brutal", "genial", "logramos", "excelente", "felicidades", "buenos días", "buenos dias")):
+        return 1.13, 1.06, "pulso_neuronal"
+    if not es_creador:
+        return 1.06, 1.02, "respiracion"
+    return 1.05, 0.99, "respiracion"
 
 
 def hablar_con_cuerdas_vocales(texto, es_creador=False, con_gesto=True):
@@ -110,12 +110,12 @@ def hablar_con_cuerdas_vocales(texto, es_creador=False, con_gesto=True):
     if not msg:
         return
     pitch, rate, gesto = calcular_prosodia_vocal(msg, es_creador=es_creador)
-    if con_gesto and len(msg) > 18:
+    if con_gesto and len(msg) > 24:
         emitir_gesto_vocal(tipo=gesto, es_creador=es_creador, asincrono=True)
 
     try:
         import android_nativo
-        tts = getattr(android_nativo, "_TTS_ENGINE", None)
+        tts = getattr(android_nativo, "_tts_engine", None)
         if tts is not None and platform == "android":
             try:
                 tts.setPitch(float(pitch))

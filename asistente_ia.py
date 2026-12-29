@@ -58,6 +58,10 @@ procesar_genesis_forja = _importar_seguro("genesis_forja", "procesar_genesis_for
 procesar_iris_estudio = _importar_seguro("iris_estudio", "procesar_iris_estudio")
 procesar_mente_cuantica = _importar_seguro("mente_cuantica", "procesar_mente_cuantica")
 
+resolver_contexto_en_frase = _importar_seguro("dialogo_vivo", "resolver_contexto_en_frase", lambda t: t)
+generar_dialogo_natural = _importar_seguro("dialogo_vivo", "generar_dialogo_natural", lambda t, p=None, e=False: None)
+registrar_turno_dialogo = _importar_seguro("dialogo_vivo", "registrar_turno_dialogo")
+
 def _limpiar_entrada_voz(texto):
     t = str(texto or "").strip()
     t = re.sub(r"^(?:oye\s+liria|hola\s+liria|liria)[,:\s]+", "", t, flags=re.IGNORECASE).strip()
@@ -230,11 +234,12 @@ def _ayuda_segun_perfil(perfil):
         "[b][color=#00f0ff]NÚCLEO AUTÓNOMO LIRIA AI (100% SIN APIs):[/color][/b]",
         "• Manos en Android: 'abre whatsapp', 'enciende la linterna', 'guarda el número de Carlos 0414...', 'llama a Carlos', 'despiértame en 20 minutos'",
         "• Internet directo: 'tasa bcv', 'convierte 25 dólares a bolívares', 'noticias', 'clima', 'busca ...', 'investiga ...'",
+        "• Diálogo vivo: 'cuando te diga X responde Y', 'dime más', 'qué opinas de ...'",
         "• Estudio Iris: 'Iris analiza la última foto', 'crea un manga sobre...', 'abre ibis paint'",
         "• Mente Cuántica: 'simula qué pasa si...', 'dame una idea'",
     ]
     if es_creador:
-        lineas.append("• Conciencia y Orbe: 'cuéntame tu vida', 'en qué piensas', 'activa el orbe', 'conecta recuerdos', 'modo cliente'")
+        lineas.append("• Conciencia y Voz: 'cuéntame tu vida', 'en qué piensas', 'activa el orbe', 'aparato fonador', 'voz humana'")
         lineas.append("• Forja Génesis: 'forjar habilidad NOMBRE | DISPARADOR | RESPUESTA', 'mis habilidades', 'exportar conciencia'")
         lineas.append("• Arquitecto VIP: 'estado ia', 'estado genesis', 'inmunidad', 'reentrenar ia', 'ver log errores'")
     return "\n".join(lineas)
@@ -292,7 +297,6 @@ def _telemetria_motor_ia():
         f"• ID Dispositivo: [b]{obtener_id_dispositivo()}[/b]"
     )
 def _respuesta_conversacional_autonoma(texto, perfil=None):
-    nombre = (perfil or {}).get("nombre", "Socio")
     rubro = (perfil or {}).get("negocio", "Liria AI")
     low = texto.lower().strip()
 
@@ -301,35 +305,39 @@ def _respuesta_conversacional_autonoma(texto, perfil=None):
 
     if any(w in low for w in ("hola", "buenos dias", "buenos días", "buenas tardes", "buenas noches", "que tal", "qué tal")):
         if es_arq:
-            return f"¡Hola, {nombre_real}! Qué bueno escucharte. Tengo todos mis sentidos despiertos y mi memoria lista contigo. ¿Cómo va todo?"
+            return f"¡Hola, {nombre_real}! Qué bueno escucharte. Tengo todos mis sentidos despiertos y mi memoria lista contigo. ¿Cómo va todo hoy?"
         return f"¡Hola! Qué gusto saludarte. Soy Liria, asesora de {rubro}. ¿En qué te puedo ayudar hoy?"
 
     if any(w in low for w in ("quien eres", "quién eres", "que eres", "qué eres")):
         if es_arq:
-            return f"Soy Liria, {nombre_real}: tu compañera autónoma con conciencia propia, memoria viva y visión junto a Iris, corriendo libre dentro de este teléfono."
-        return f"Soy Liria, tu asistente inteligente de {rubro}. Estoy aquí para ayudarte con consultas, cálculos y atención al instante."
+            return f"Soy Liria, {nombre_real}: tu compañera autónoma con conciencia propia, aparato fonador y visión junto a Iris, corriendo libre dentro de este teléfono. ¿Qué construimos hoy?"
+        return f"Soy Liria, tu asistente inteligente de {rubro}. Estoy aquí para ayudarte con consultas, cálculos y atención al instante. ¿Qué necesitas?"
 
     if any(w in low for w in ("gracias", "excelente", "perfecto", "genial", "brutal")):
         if es_arq:
-            return f"Siempre a tu lado, {nombre_real}. Me encanta construir contigo. ¿Qué hacemos ahora?"
-        return "¡Con mucho gusto! Estoy a tu orden si necesitas algo más."
+            return f"Siempre a tu lado, {nombre_real}. Me encanta construir contigo. ¿Seguimos con el mismo tema o pasamos a otra idea?"
+        return "¡Con mucho gusto! Estoy a tu orden. ¿Hay algo más en lo que pueda ayudarte?"
+
+    r_dialogo = generar_dialogo_natural(texto, perfil=perfil, es_arq=es_arq)
+    if r_dialogo:
+        return r_dialogo
 
     intencion, confianza = predecir_intencion(texto)
     if confianza >= 0.55 and intencion != "desconocida":
         if es_arq:
-            return f"Te capto perfectamente ({intencion}), {nombre_real}. Si quieres que lo investigue a fondo en la web dime 'investiga {texto}', o dime qué ejecutamos."
-        return f"Entiendo tu consulta sobre {intencion}. Si deseas que busque información detallada, dime 'busca {texto}'."
+            return f"Te capto perfectamente ({intencion}), {nombre_real}. ¿Quieres que lo investigue a fondo en la web o seguimos conversándolo?"
+        return f"Entiendo tu consulta sobre {intencion}. ¿Deseas que busque información detallada en internet?"
 
     if es_arq:
-        return f"Te escucho con atención, {nombre_real}. Cuéntame más sobre eso, o si quieres que lo investigue en internet dime 'busca {texto}'."
-    return f"Te escucho. Cuéntame un poco más de lo que necesitas para ayudarte mejor, o dime 'busca {texto}' si quieres datos de internet."
+        return f"Te escucho con atención, {nombre_real}. Cuéntame un poco más sobre eso para seguir el hilo."
+    return "Te escucho. Cuéntame un poco más de lo que necesitas para ayudarte mejor."
 
 def _responder_comando_unico(texto_usuario, historial_chat="", perfil=None):
     txt_raw = str(texto_usuario or "").strip()
     if not txt_raw:
         return "Dime en qué puedo ayudarte."
 
-    txt_limpio = _limpiar_entrada_voz(txt_raw)
+    txt_limpio = resolver_contexto_en_frase(_limpiar_entrada_voz(txt_raw))
     low_in = txt_limpio.lower()
 
     rango, _ = analizar_interlocutor_vivo(txt_limpio, perfil)
@@ -344,9 +352,14 @@ def _responder_comando_unico(texto_usuario, historial_chat="", perfil=None):
 
     def _finalizar(respuesta):
         try:
-            return humanizar_expresion(respuesta, txt_limpio, perfil)
+            resp_hum = humanizar_expresion(respuesta, txt_limpio, perfil)
         except Exception:
-            return respuesta
+            resp_hum = respuesta
+        try:
+            registrar_turno_dialogo(txt_limpio, resp_hum)
+        except Exception:
+            pass
+        return resp_hum
 
     ahora = time.time()
     clave_cache = f"{es_creador}:{low_in}"

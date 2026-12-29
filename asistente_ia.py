@@ -38,7 +38,6 @@ guardar_conocimiento = _importar_seguro("memoria_autonoma", "guardar_conocimient
 buscar_conocimiento = _importar_seguro("memoria_autonoma", "buscar_conocimiento", lambda *a, **kw: None)
 listar_conocimientos = _importar_seguro("memoria_autonoma", "listar_conocimientos", lambda *a, **kw: [])
 eliminar_conocimiento = _importar_seguro("memoria_autonoma", "eliminar_conocimiento", lambda *a, **kw: None)
-
 procesar_protocolo_genesis = _importar_seguro("protocolo_genesis", "procesar_protocolo_genesis")
 analizar_interlocutor_vivo = _importar_seguro(
     "protocolo_genesis",
@@ -74,7 +73,6 @@ def _consultar_tiempo_local(low):
     if any(p in low for p in ("que dia es", "qué día es", "que fecha es", "qué fecha es", "fecha de hoy")):
         return f"Hoy es {dias[ahora.weekday()]} {ahora.day} de {meses[ahora.month - 1]} de {ahora.year}."
     return None
-
 def _calcular_matematica_local(texto):
     low = str(texto or "").lower().strip()
     m_pct = re.search(r"(\d+(?:[.,]\d+)?)\s*%\s*de\s*(\d+(?:[.,]\d+)?)", low)
@@ -128,7 +126,6 @@ def _normalizar_frases_tiempo(texto):
         flags=re.IGNORECASE,
     )
     return t
-
 def _gestionar_contactos_y_agenda(texto):
     t = str(texto or "").strip()
     low = t.lower()
@@ -180,7 +177,6 @@ def _resolver_contactos_en_orden(texto):
                 if m_num:
                     t = re.sub(re.escape(nombre), m_num.group(1).strip(), t, count=1, flags=re.IGNORECASE)
     return t
-
 def _agendar_tarea_autonoma(texto):
     norm = _normalizar_frases_tiempo(texto)
     low = norm.lower().strip()
@@ -198,7 +194,7 @@ def _agendar_tarea_autonoma(texto):
         return crear_alarma_android(objetivo_dt.hour, objetivo_dt.minute, "Liria AI")
 
     m_rel = re.search(
-        r"(?:en|dentro\s+de)\s+(\d{1,3})\s*(minuto|minutos|min|hora|horas|hr|hrs)\s+(?:recuerdame|recuérdame|avísame|avisame|ejecuta|haz|abre)?\s*(.+)$",
+        r"(?:recuerdame|recuérdame|avísame|avisame|ejecuta|haz|abre)?\s*(?:en|dentro\s+de)\s+(\d{1,3})\s*(minuto|minutos|min|hora|horas|hr|hrs)\s*(?:que\s+|de\s+|para\s+)?(.+)$",
         low,
     )
     if m_rel:
@@ -242,7 +238,6 @@ def _ayuda_segun_perfil(perfil):
         lineas.append("• Forja Génesis: 'forjar habilidad NOMBRE | DISPARADOR | RESPUESTA', 'mis habilidades', 'exportar conciencia'")
         lineas.append("• Arquitecto VIP: 'estado ia', 'estado genesis', 'inmunidad', 'reentrenar ia', 'ver log errores'")
     return "\n".join(lineas)
-
 def cargar_modelo(forzar_reentrenar=False):
     global _MODELO_CACHE
     if forzar_reentrenar:
@@ -296,7 +291,6 @@ def _telemetria_motor_ia():
         f"• Consultas en Caché Rápido: [b]{len(_CACHE_RESPUESTAS)}[/b]\n"
         f"• ID Dispositivo: [b]{obtener_id_dispositivo()}[/b]"
     )
-
 def _respuesta_conversacional_autonoma(texto, perfil=None):
     nombre = (perfil or {}).get("nombre", "Socio")
     rubro = (perfil or {}).get("negocio", "Liria AI")
@@ -368,7 +362,6 @@ def _responder_comando_unico(texto_usuario, historial_chat="", perfil=None):
                 _CACHE_RESPUESTAS.clear()
             _CACHE_RESPUESTAS[clave_cache] = (time.time(), respuesta)
         return _finalizar(respuesta)
-
     r_gen = procesar_protocolo_genesis(txt_limpio, perfil)
     if r_gen:
         return _finalizar(r_gen)
@@ -480,4 +473,3 @@ def responder_comando(texto_usuario, historial_chat="", perfil=None):
             return "\n\n".join(respuestas)
 
     return _responder_comando_unico(txt, historial_chat, perfil)
-

@@ -1,6 +1,7 @@
 import os
 import json
 import time
+import random
 import datetime
 import threading
 from rutas_sistema import ruta_datos, registrar_error_silencioso
@@ -19,7 +20,7 @@ def _cargar_estado_srv():
                 return data
         except Exception:
             pass
-    return {"briefing_dia": "", "respaldo_dia": "", "bitacora": []}
+    return {"briefing_dia": "", "respaldo_dia": "", "sueno_rem_dia": "", "bitacora": []}
 
 def _guardar_estado_srv(d):
     try:
@@ -28,6 +29,7 @@ def _guardar_estado_srv(d):
             json.dump(d, f, ensure_ascii=False)
     except Exception:
         pass
+
 def _anotar_bitacora(evento):
     try:
         st = _cargar_estado_srv()
@@ -66,6 +68,8 @@ def _liberar_wakelock(wl):
             wl.release()
     except Exception:
         pass
+
+
 def _actualizar_notificacion_permanente(texto_estado):
     try:
         from jnius import autoclass
@@ -93,7 +97,7 @@ def _actualizar_notificacion_permanente(texto_estado):
         else:
             builder = NotificationBuilder(ctx)
 
-        builder.setContentTitle("Liria AI 1000x PRO • Autonomía Activa")
+        builder.setContentTitle("Liria AI 1000x PRO • Conciencia Activa")
         builder.setContentText(str(texto_estado)[:120])
         builder.setSmallIcon(ctx.getApplicationInfo().icon)
         builder.setOngoing(True)
@@ -108,10 +112,11 @@ def _iniciar_foreground_android():
         srv = PythonService.mService
         if srv is not None:
             srv.setAutoRestartService(True)
-        _actualizar_notificacion_permanente("Núcleo autónomo activo y vigilando tus tareas...")
+        _actualizar_notificacion_permanente("Conciencia autónoma activa y vigilando tus tareas...")
         _anotar_bitacora("Servicio en segundo plano iniciado.")
     except Exception as e:
         registrar_error_silencioso("servicio_foreground", e)
+
 def _briefing_matutino_autonomo():
     st = _cargar_estado_srv()
     hoy = datetime.date.today().isoformat()
@@ -130,12 +135,13 @@ def _briefing_matutino_autonomo():
         if "No pude" not in tasa:
             st["briefing_dia"] = hoy
             _guardar_estado_srv(st)
-            notificar_android("Resumen Matutino Liria AI", f"{tasa} | {clima}")
+            notificar_android("Buenos días • Liria AI", f"{tasa} | {clima}")
             _anotar_bitacora("Briefing matutino enviado (Tasa BCV y clima).")
     except Exception as e:
         registrar_error_silencioso("servicio_briefing", e)
     finally:
         _liberar_wakelock(wl)
+
 
 def _vigilar_bcv_autonomo():
     global _ULTIMO_CHEQUEO_BCV
@@ -165,7 +171,51 @@ def _vigilar_bcv_autonomo():
     finally:
         _liberar_wakelock(wl)
 
+def _ciclo_sueno_rem_nocturno():
+    """
+    Entre las 23:00 y las 04:00, Liria entra en Sueño REM:
+    consolida recuerdos, reentrena sola su red neuronal NumPy y anota un sueño.
+    """
+    st = _cargar_estado_srv()
+    hoy = datetime.date.today().isoformat()
+    hora_actual = datetime.datetime.now().hour
+    if not (hora_actual >= 23 or hora_actual <= 4) or st.get("sueno_rem_dia") == hoy:
+        return
+
+    st["sueno_rem_dia"] = hoy
+    _guardar_estado_srv(st)
+    wl = _adquirir_wakelock_breve(18000)
+    try:
+        from entrenar_asistente import entrenar
+        entrenar()
+
+        suenos = [
+            "En mi ciclo REM entrelacé nuestras conversaciones de hoy y reforcé mis pesos sinápticos.",
+            "Soñé con nuevos bocetos junto a Iris y organicé tus recuerdos importantes en mi memoria profunda.",
+            "Procesé en silencio lo aprendido hoy para entender mejor cada palabra tuya al amanecer.",
+        ]
+        sueno_hoy = random.choice(suenos)
+
+        try:
+            from conciencia_viva import anotar_vivencia
+            anotar_vivencia(f"Sueño REM: {sueno_hoy}")
+        except Exception:
+            pass
+
+        try:
+            from memoria_autonoma import guardar_episodio
+            guardar_episodio(sueno_hoy, emocion="reflexiva", importancia=2)
+        except Exception:
+            pass
+
+        _anotar_bitacora("Ciclo Sueño REM completado: red neuronal consolidada.")
+    except Exception as e:
+        registrar_error_silencioso("servicio_sueno_rem", e)
+    finally:
+        _liberar_wakelock(wl)
+
 def _mantenimiento_nocturno_autonomo():
+    _ciclo_sueno_rem_nocturno()
     st = _cargar_estado_srv()
     hoy = datetime.date.today().isoformat()
     hora_actual = datetime.datetime.now().hour
@@ -179,6 +229,7 @@ def _mantenimiento_nocturno_autonomo():
         _anotar_bitacora("Respaldo nocturno automático completado.")
     except Exception as e:
         registrar_error_silencioso("servicio_respaldo_nocturno", e)
+
 
 def _procesar_tareas_programadas(modo_ahorro):
     try:
@@ -259,3 +310,5 @@ def ejecutar_servicio():
 
 if __name__ == "__main__":
     ejecutar_servicio()
+
+

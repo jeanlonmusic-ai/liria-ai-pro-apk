@@ -1,7 +1,8 @@
 import os, re, json, hmac, hashlib, datetime, urllib.parse, webbrowser
+from rutas_sistema import ruta_datos
 
 _SECRETO_PROMO = b"LIRIA_PROMO_JEAN_LOUNDRY_2026_VIP_INFLUENCER"
-ARCHIVO_PASE = "pase_promo_activo.json"
+ARCHIVO_PASE = ruta_datos("pase_promo_activo.json")
 
 def generar_clave_promo(id_dispositivo, dias=7):
     id_limpio = id_dispositivo.strip().upper()
@@ -25,7 +26,8 @@ def validar_y_activar_pase(clave_ingresada, id_dispositivo):
     if hoy > fecha_vence:
         return False, f"Este pase promo venció el {fecha_vence.isoformat()}."
     datos = {"tipo": "PROMO_VIP", "clave": clave, "vence": fecha_vence.isoformat(), "ultimo_chequeo": hoy.isoformat()}
-    json.dump(datos, open(ARCHIVO_PASE, "w", encoding="utf-8"), indent=2)
+    with open(ARCHIVO_PASE, "w", encoding="utf-8") as f:
+        json.dump(datos, f, indent=2)
     dias_rest = (fecha_vence - hoy).days
     return True, f"¡PASE PROMO VIP ACTIVADO! Acceso completo por {dias_rest} día(s) (hasta {fecha_vence.isoformat()})."
 
@@ -33,7 +35,8 @@ def verificar_pase_promo_vigente():
     if not os.path.exists(ARCHIVO_PASE):
         return False, ""
     try:
-        d = json.load(open(ARCHIVO_PASE, "r", encoding="utf-8"))
+        with open(ARCHIVO_PASE, "r", encoding="utf-8") as f:
+            d = json.load(f)
         fecha_vence = datetime.datetime.strptime(d["vence"], "%Y-%m-%d").date()
         ultimo = datetime.datetime.strptime(d.get("ultimo_chequeo", d["vence"]), "%Y-%m-%d").date()
         hoy = datetime.date.today()
@@ -44,7 +47,8 @@ def verificar_pase_promo_vigente():
             os.remove(ARCHIVO_PASE)
             return False, "Tu prueba promocional finalizó."
         d["ultimo_chequeo"] = hoy.isoformat()
-        json.dump(d, open(ARCHIVO_PASE, "w", encoding="utf-8"), indent=2)
+        with open(ARCHIVO_PASE, "w", encoding="utf-8") as f:
+            json.dump(d, f, indent=2)
         return True, f"Pase Promo VIP activo ({(fecha_vence - hoy).days} días restantes)."
     except Exception:
         return False, ""

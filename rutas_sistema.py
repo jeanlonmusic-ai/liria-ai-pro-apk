@@ -23,6 +23,7 @@ def obtener_carpeta_descargas():
     return obtener_storage_interno()
 
 BASE_INTERNA = obtener_storage_interno()
+CARPETA_DATOS = BASE_INTERNA
 LOG_ERRORES = os.path.join(BASE_INTERNA, "errores_internos.log")
 
 def ruta_datos(nombre_archivo):

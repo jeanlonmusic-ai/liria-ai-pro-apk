@@ -36,7 +36,6 @@ from tema_liria import (
 Window.clearcolor = C_FONDO
 Window.softinput_mode = "below_target"
 
-
 def _forzar_vertical_android():
     if platform == "android":
         try:
@@ -52,7 +51,6 @@ class BurbujaChat(BoxLayout):
         self.bind(minimum_height=self.setter("height"))
         estilizar_caja(self, bg=bg, borde=(*borde[:3], 0.45), radio=16, grosor=1.15)
 
-
 class LiriaApp(App):
     def build(self):
         _forzar_vertical_android()
@@ -67,6 +65,11 @@ class LiriaApp(App):
         self._ev_pulso = None
         self.perfil_activo = {"nombre": "Socio", "negocio": "Liria AI", "rol": "Comercio", "creador": False}
         self.raiz = BoxLayout(orientation="vertical")
+        try:
+            from aura_biometrica import registrar_toque_pantalla
+            Window.bind(on_touch_down=lambda win, touch: registrar_toque_pantalla(touch))
+        except Exception:
+            pass
         self._mostrar_pantalla_acceso()
         return self.raiz
 
@@ -326,6 +329,11 @@ class LiriaApp(App):
                 cursor_color=C_CIAN,
             )
             self.entrada.bind(on_text_validate=self.enviar_mensaje)
+            try:
+                from aura_biometrica import registrar_pulsacion_tecla
+                self.entrada.bind(text=lambda inst, val: registrar_pulsacion_tecla() if val else None)
+            except Exception:
+                pass
             b_peg = BotonLiria("Pegar", bg=C_GRIS, size_hint_x=0.17, height=dp(46), font_size="11sp")
             b_peg.bind(on_press=lambda *a: self._pegar_portapapeles())
             b_voz = BotonLiria("Mic", bg=C_CIAN, size_hint_x=0.17, height=dp(46), font_size="11sp")
@@ -576,7 +584,6 @@ class LiriaApp(App):
         b_id.bind(on_press=lambda inst: (Clipboard.copy(str(id_dev)), setattr(inst, "text", "¡ID Copiado!")))
         b_wa.bind(on_press=lambda *a: webbrowser.open(url_whatsapp_directo(PAGO_DATA["wa_num"], urllib.parse.quote(f"Hola, envío comprobante para activar Liria AI 1000x PRO (ID: {id_dev})"))))
         pop.open()
-
 
 if __name__ == "__main__":
     LiriaApp().run()

@@ -10,6 +10,8 @@ jobs:
     runs-on: ubuntu-22.04
     env:
       JAVA_HOME: /usr/lib/jvm/java-17-openjdk-amd64
+      VIRTUALENV_PIP: "24.3.1"
+      PIP_DISABLE_PIP_VERSION_CHECK: "1"
 
     steps:
       - name: Descargar codigo
@@ -31,9 +33,10 @@ jobs:
           sudo apt-get install -y git zip unzip openjdk-17-jdk autoconf automake gettext libtool pkg-config zlib1g-dev libncurses5-dev libncursesw5-dev libtinfo6 cmake libffi-dev libssl-dev
           sudo update-java-alternatives -s java-1.17.0-openjdk-amd64
           sudo ln -sf /usr/lib/x86_64-linux-gnu/libtinfo.so.6 /usr/lib/x86_64-linux-gnu/libtinfo.so.5
-          python -m pip install --upgrade pip setuptools wheel
-          python -m pip install buildozer "cython==0.29.36" virtualenv
-          rm -rf ~/.local/share/virtualenv
+          rm -rf ~/.local/lib/python3.11 ~/.local/share/virtualenv ~/.cache/pip ~/.cache/virtualenv
+          python -m pip install --no-cache-dir "pip==24.3.1" "setuptools<75" wheel
+          python -m pip install --no-cache-dir buildozer "cython==0.29.36" "virtualenv==20.26.6" pillow
+          python -m virtualenv --reset-app-data /tmp/venv_seed && rm -rf /tmp/venv_seed
 
       - name: Instalar Android SDK Build-Tools 34.0.0
         run: |
@@ -49,14 +52,15 @@ jobs:
 
       - name: Generar icono y pantalla de carga de Liria
         run: |
-          pip install pillow
           python generar_identidad_visual.py
 
       - name: Compilar APK con Buildozer
         run: |
           set -o pipefail
+          rm -rf .buildozer/android/platform/build-*/build/venv
           sed -i 's/,wikipedia//g' buildozer.spec
-          yes | buildozer -v android debug 2>&1 | tee build.log
+          sed -i 's/^p4a.branch = master/p4a.branch = develop/g' buildozer.spec
+          yes | python -m buildozer -v android debug 2>&1 | tee build.log
 
       - name: Mostrar solo errores en pantalla
         if: failure()

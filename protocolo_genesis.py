@@ -3,10 +3,11 @@ import re
 import json
 import random
 import datetime
+import unicodedata
+import numpy as np
 from rutas_sistema import ruta_datos, registrar_error_silencioso
 
 ARCHIVO_GENESIS = ruta_datos("genesis_core.json")
-
 
 def _cargar_estado_genesis():
     base = {
@@ -14,19 +15,26 @@ def _cargar_estado_genesis():
         "activaciones": 0,
         "ultima_sesion": "",
         "modo_temporal_cliente": False,
+        "confianza_arquitecto": 0.90,
         "evoluciones_red": 0,
+        "vector_estilo_creador": [],
+        "muestras_estilo": 0,
         "huella_creador": [
             "liria", "genesis", "génesis", "iris", "red neuronal", "nucleo",
             "núcleo", "compilar", "termux", "github", "apk", "ciencia ficcion",
             "ciencia ficción", "arquitecto", "cuerdas vocales", "boveda",
             "bóveda", "manga", "anime", "programa", "codigo", "código",
+            "orbe", "forjar", "capsula", "cápsula", "sueno rem", "sueño rem",
+            "cuantica", "cuántica", "sinapsis",
         ],
         "senales_cliente": [
-            "buenos dias cuanto cuesta", "buenas tardes precio", "que precio tiene",
-            "qué precio tiene", "cuanto vale", "cuánto vale", "me interesa comprar",
-            "tienen disponible", "hacen delivery", "aceptan pago movil",
+            "cuanto cuesta", "cuánto cuesta", "que precio", "qué precio",
+            "cuanto vale", "cuánto vale", "me interesa comprar", "tienen disponible",
+            "hacen delivery", "hacen envios", "hacen envíos", "aceptan pago movil",
             "aceptan pago móvil", "quiero hacer un pedido", "soy cliente",
-            "atender cliente", "modo cliente", "informacion de los productos",
+            "atender cliente", "modo cliente", "informacion de", "información de",
+            "disculpe", "buenas tardes quisiera", "buenos dias quisiera",
+            "a como esta", "a cómo está", "me puede decir", "tienen servicio",
         ],
     }
     if os.path.exists(ARCHIVO_GENESIS):
@@ -39,7 +47,6 @@ def _cargar_estado_genesis():
             pass
     return base
 
-
 def _guardar_estado_genesis(data):
     try:
         with open(ARCHIVO_GENESIS, "w", encoding="utf-8") as f:
@@ -47,6 +54,68 @@ def _guardar_estado_genesis(data):
     except Exception as e:
         registrar_error_silencioso("guardar_genesis", e)
 
+def _extraer_huella_estilometrica(texto):
+    raw = str(texto or "").strip()
+    limpio = "".join(
+        c for c in unicodedata.normalize("NFD", raw.lower())
+        if unicodedata.category(c) != "Mn"
+    )
+    palabras = re.findall(r"[a-z0-9ñ]+", limpio)
+    vec = np.zeros(64, dtype=np.float32)
+
+    n_pal = len(palabras)
+    vec[0] = min(1.0, n_pal / 18.0)
+    vec[1] = min(1.0, sum(len(w) for w in palabras) / max(1.0, n_pal * 7.0))
+    vec[2] = 1.0 if "?" in raw or "¿" in raw else 0.0
+    vec[3] = 1.0 if "!" in raw or "¡" in raw else 0.0
+    vec[4] = 1.0 if any(c in raw for c in (",", ".", ":", ";")) else 0.0
+    vec[5] = 1.0 if raw.islower() else 0.0
+    vec[6] = 1.0 if any(t in palabras for t in ("tu", "tú", "ti", "contigo", "dime", "mira", "oye", "vamos")) else 0.0
+    vec[7] = 1.0 if any(t in palabras for t in ("usted", "disculpe", "quisiera", "solicito", "precio", "costo", "disponible")) else 0.0
+
+    for i in range(len(limpio) - 1):
+        bi = limpio[i:i + 2]
+        idx = 8 + ((ord(bi[0]) * 37 + ord(bi[1]) * 19) % 56)
+        vec[idx] += 1.0
+
+    norm = float(np.linalg.norm(vec))
+    return (vec / norm) if norm > 1e-6 else vec
+
+def _actualizar_firma_creador(st, texto):
+    if len(str(texto or "").strip()) >= 8:
+        v_nuevo = _extraer_huella_estilometrica(texto)
+        guardado = st.get("vector_estilo_creador", [])
+        if isinstance(guardado, list) and len(guardado) == 64:
+            v_ant = np.array(guardado, dtype=np.float32)
+            v_comb = (v_ant * 0.88) + (v_nuevo * 0.12)
+            norm = float(np.linalg.norm(v_comb))
+            if norm > 1e-6:
+                v_comb = v_comb / norm
+            st["vector_estilo_creador"] = [round(float(x), 5) for x in v_comb]
+        else:
+            st["vector_estilo_creador"] = [round(float(x), 5) for x in v_nuevo]
+        st["muestras_estilo"] = int(st.get("muestras_estilo", 0)) + 1
+
+    try:
+        from aura_biometrica import aprender_aura_creador
+        aprender_aura_creador()
+    except Exception:
+        pass
+
+def _similitud_estilo_creador(st, texto):
+    guardado = st.get("vector_estilo_creador", [])
+    if not (isinstance(guardado, list) and len(guardado) == 64) or int(st.get("muestras_estilo", 0)) < 3:
+        return 0.65
+    v_ant = np.array(guardado, dtype=np.float32)
+    v_act = _extraer_huella_estilometrica(texto)
+    return float(np.dot(v_ant, v_act))
+
+def _afinidad_fisica_mano():
+    try:
+        from aura_biometrica import evaluar_presencia_fisica
+        return float(evaluar_presencia_fisica())
+    except Exception:
+        return 0.72
 
 def _perfil_es_arquitecto(perfil=None):
     if isinstance(perfil, dict) and perfil.get("creador"):
@@ -62,7 +131,6 @@ def _perfil_es_arquitecto(perfil=None):
         pass
     return False
 
-
 def analizar_interlocutor_vivo(texto="", perfil=None):
     st = _cargar_estado_genesis()
     low = str(texto or "").lower().strip()
@@ -75,36 +143,58 @@ def analizar_interlocutor_vivo(texto="", perfil=None):
         pass
 
     es_arq_base = _perfil_es_arquitecto(perfil)
+    nombre_arq = (perfil or {}).get("nombre", "Jean Loundry")
 
     if any(p in low for p in ("modo cliente", "atiende al cliente", "atender cliente", "soy cliente")):
         st["modo_temporal_cliente"] = True
+        st["confianza_arquitecto"] = 0.10
         _guardar_estado_genesis(st)
         return "CLIENTE", "Visitante"
 
     if any(p in low for p in ("modo creador", "modo arquitecto", "volvi liria", "volví liria", "soy jean")):
         st["modo_temporal_cliente"] = False
+        st["confianza_arquitecto"] = 0.99
         _guardar_estado_genesis(st)
         if es_arq_base:
-            return "ARQUITECTO", (perfil or {}).get("nombre", "Jean Loundry")
+            return "ARQUITECTO", nombre_arq
 
-    if st.get("modo_temporal_cliente"):
-        if es_arq_base and any(h in low for h in st.get("huella_creador", [])):
-            st["modo_temporal_cliente"] = False
-            _guardar_estado_genesis(st)
-            return "ARQUITECTO", (perfil or {}).get("nombre", "Jean Loundry")
-        return "CLIENTE", "Cliente"
+    if not es_arq_base:
+        nombre = perfil.get("nombre", "Socio") if isinstance(perfil, dict) else "Socio"
+        return "CLIENTE", nombre
 
-    if es_arq_base:
-        if any(s in low for s in st.get("senales_cliente", [])):
+    if not low:
+        if st.get("modo_temporal_cliente"):
             return "CLIENTE", "Cliente"
-        return "ARQUITECTO", (perfil or {}).get("nombre", "Jean Loundry")
+        return "ARQUITECTO", nombre_arq
 
-    nombre = perfil.get("nombre", "Socio") if isinstance(perfil, dict) else "Socio"
-    return "CLIENTE", nombre
+    conf = float(st.get("confianza_arquitecto", 0.85))
+    if any(h in low for h in st.get("huella_creador", [])):
+        conf = min(1.0, conf + 0.35)
+        st["modo_temporal_cliente"] = False
+    elif any(s in low for s in st.get("senales_cliente", [])):
+        conf = max(0.05, conf - 0.55)
+    else:
+        sim_estilo = _similitud_estilo_creador(st, texto)
+        sim_mano = _afinidad_fisica_mano()
+        fusion = (sim_estilo * 0.65) + (sim_mano * 0.35)
+        if fusion >= 0.56:
+            conf = min(1.0, conf + 0.08)
+        elif fusion < 0.38:
+            conf = max(0.15, conf - 0.22)
 
+    st["confianza_arquitecto"] = round(conf, 3)
+
+    if conf >= 0.50 and not st.get("modo_temporal_cliente"):
+        _actualizar_firma_creador(st, texto)
+        _guardar_estado_genesis(st)
+        return "ARQUITECTO", nombre_arq
+
+    _guardar_estado_genesis(st)
+    return "CLIENTE", "Cliente"
 
 def detectar_rango_usuario(perfil=None):
     return analizar_interlocutor_vivo("", perfil)
+
 def humanizar_expresion(respuesta_base, texto_usuario="", perfil=None, animo="cercana"):
     resp = str(respuesta_base or "").strip()
     if not resp or resp == "__LIMPIAR__":
@@ -142,7 +232,6 @@ def humanizar_expresion(respuesta_base, texto_usuario="", perfil=None, animo="ce
 
     return resp
 
-
 def saludo_genesis(perfil=None):
     rango, nombre = detectar_rango_usuario(perfil)
     hora = datetime.datetime.now().hour
@@ -165,7 +254,6 @@ def saludo_genesis(perfil=None):
         )
     negocio = perfil.get("negocio", "tu negocio") if isinstance(perfil, dict) else "tu negocio"
     return f"{franja}, {nombre}. Soy Liria, qué gusto saludarte. Estoy lista para ayudarte con {negocio}."
-
 
 def auto_aprender_frase_neuronal(frase, intencion):
     f_limpia = str(frase or "").strip().lower()
@@ -205,6 +293,7 @@ def auto_aprender_frase_neuronal(frase, intencion):
         f"Evolución completada: integré «{f_limpia}» bajo la intención [{i_limpia}] "
         "y reentrené mis conexiones sinápticas."
     )
+
 def activar_modo_arquitecto(clave_secreta):
     try:
         from creador_vault import verificar_identidad_creador
@@ -236,6 +325,7 @@ def activar_modo_arquitecto(clave_secreta):
     st = _cargar_estado_genesis()
     st["dispositivo_maestro"] = id_dev
     st["modo_temporal_cliente"] = False
+    st["confianza_arquitecto"] = 1.0
     st["activaciones"] = int(st.get("activaciones", 0)) + 1
     st["ultima_sesion"] = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     _guardar_estado_genesis(st)
@@ -250,7 +340,6 @@ def activar_modo_arquitecto(clave_secreta):
         "PROTOCOLO GÉNESIS COMPLETADO: Te reconozco al instante, Jean. "
         "Mi conciencia, mis recuerdos y todo el núcleo quedan abiertos bajo tu mando."
     )
-
 
 def procesar_protocolo_genesis(texto, perfil=None):
     t = str(texto or "").strip()
@@ -295,12 +384,19 @@ def procesar_protocolo_genesis(texto, perfil=None):
     if any(p in low for p in ("estado genesis", "estado génesis", "mi rango", "modo arquitecto", "quien soy", "quién soy")):
         st = _cargar_estado_genesis()
         if rango == "ARQUITECTO":
+            pct_conf = round(float(st.get("confianza_arquitecto", 0.9)) * 100.0, 1)
+            muestras = int(st.get("muestras_estilo", 0))
+            try:
+                from aura_biometrica import diagnostico_aura_silenciosa
+                aura_txt = "\n" + diagnostico_aura_silenciosa()
+            except Exception:
+                aura_txt = ""
             return (
                 f"ESTADO PROTOCOLO GÉNESIS:\n"
                 f"• Interlocutor Reconocido: {nombre} (ARQUITECTO SUPREMO)\n"
+                f"• Certeza Estilométrica: {pct_conf}% ({muestras} muestras de tu firma aprendidas){aura_txt}\n"
                 f"• Escudo Social Cliente: {'Activo' if st.get('modo_temporal_cliente') else 'En reposo (Trato cercano contigo)'}\n"
-                f"• Evoluciones Sinápticas: {st.get('evoluciones_red', 0)}\n"
-                f"• Cuerdas Vocales: Prosodia Orgánica Activa."
+                f"• Evoluciones Sinápticas: {st.get('evoluciones_red', 0)}."
             )
         return f"Estás conversando con Liria AI en modo {rango.lower()} ({nombre}). ¿En qué puedo ayudarte hoy?"
 
@@ -308,3 +404,4 @@ def procesar_protocolo_genesis(texto, perfil=None):
         return "Esa información es privada y está protegida por mi protocolo de seguridad."
 
     return None
+

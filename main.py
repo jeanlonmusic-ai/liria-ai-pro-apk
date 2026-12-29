@@ -1,589 +1,671 @@
 import os
-import json
+import re
 import threading
-import urllib.parse
-import webbrowser
-import traceback
+import datetime
 from kivy.app import App
+from kivy.core.window import Window
 from kivy.uix.boxlayout import BoxLayout
 from kivy.uix.gridlayout import GridLayout
 from kivy.uix.label import Label
-from kivy.uix.textinput import TextInput
 from kivy.uix.scrollview import ScrollView
-from kivy.uix.popup import Popup
-from kivy.uix.widget import Widget
-from kivy.core.window import Window
-from kivy.core.clipboard import Clipboard
+from kivy.uix.image import Image as KivyImage
+from kivy.graphics import Color, Ellipse, Line
 from kivy.clock import Clock
 from kivy.metrics import dp
 from kivy.utils import platform
 
-from rutas_sistema import ruta_datos, registrar_error_silencioso
+from rutas_sistema import registrar_error_silencioso, ruta_datos, crear_carpetas_sistema, SALIDAS_USUARIO
 from tema_liria import (
     TarjetaLiria,
     BotonLiria,
-    estilizar_caja,
+    crear_campo_texto,
+    crear_chip_liria,
+    crear_pildora_estado,
+    cargar_tema_activo,
+    guardar_tema_activo,
+    TEMAS_DISPONIBLES,
     C_FONDO,
     C_PANEL,
+    C_TARJETA,
     C_CIAN,
     C_ESMERALDA,
     C_VIOLETA,
     C_DORADO,
     C_ROJO,
     C_GRIS,
+    C_TEXTO,
+    C_SUBTEXTO,
 )
+from pantalla_acceso import PantallaAccesoLiria, cargar_perfil
 
-Window.clearcolor = C_FONDO
-Window.softinput_mode = "below_target"
+def _cargar_modulos_app():
+    mapa = {
+        "asistente_ia": ["responder_comando"],
+        "android_nativo": [
+            "hablar_android",
+            "detener_voz_android",
+            "escuchar_voz_android",
+            "inicializar_tts_android",
+            "compartir_archivo_android",
+        ],
+        "dsp_vocal_liria": ["hablar_con_cuerdas_vocales"],
+        "aura_biometrica": ["AuraBiometricaLiria"],
+        "permisos_android": ["solicitar_permisos_liria"],
+        "memoria_autonoma": ["guardar_conocimiento", "listar_conocimientos", "eliminar_conocimiento"],
+        "conciencia_viva": [
+            "obtener_pulso_vital",
+            "obtener_resumen_hardware",
+            "obtener_estado_emocional",
+            "obtener_pensamiento_espontaneo",
+        ],
+        "protocolo_genesis": ["analizar_interlocutor_vivo"],
+        "respaldo_usuario": ["crear_respaldo_liria"],
+        "licencias": ["detalle_licencia_actual", "verificar_licencia", "activar_con_clave", "obtener_id_dispositivo"],
+    }
+    for mod_name, funcs in mapa.items():
+        try:
+            mod = __import__(mod_name, fromlist=funcs)
+            for fn in funcs:
+                if hasattr(mod, fn):
+                    globals()[fn] = getattr(mod, fn)
+        except Exception as e:
+            registrar_error_silencioso(f"MAIN_IMPORT:{mod_name}", e)
 
-def _forzar_vertical_android():
-    if platform == "android":
+_cargar_modulos_app()
+class EsferaConcienciaLiria(BoxLayout):
+    def __init__(self, **kwargs):
+        kwargs.setdefault("size_hint", (None, None))
+        kwargs.setdefault("size", (dp(42), dp(42)))
+        super().__init__(**kwargs)
+        self._fase = 0.0
+        self._color_nucleo = [0.00, 0.85, 0.95, 0.95]
+        self._color_halo = [0.00, 0.85, 0.95, 0.28]
+        self._pensando = False
+
+        with self.canvas:
+            self._c_halo = Color(*self._color_halo)
+            self._halo = Ellipse(pos=self.pos, size=self.size)
+            self._c_aro = Color(1, 1, 1, 0.55)
+            self._aro = Line(circle=(self.center_x, self.center_y, dp(16)), width=dp(1.2))
+            self._c_nuc = Color(*self._color_nucleo)
+            self._nuc = Ellipse(pos=self.pos, size=self.size)
+
+        self.bind(pos=self._redibujar, size=self._redibujar)
+        Clock.schedule_interval(self._animar, 0.14)
+
+    def fijar_color(self, rgba):
+        r, g, b = rgba[0], rgba[1], rgba[2]
+        self._color_nucleo = [r, g, b, 0.95]
+        self._color_halo = [r, g, b, 0.28]
+        self._c_nuc.rgba = self._color_nucleo
+        self._c_halo.rgba = self._color_halo
+
+    def fijar_pensando(self, activo):
+        self._pensando = bool(activo)
+
+    def _animar(self, dt):
+        self._fase = (self._fase + (0.48 if self._pensando else 0.18)) % 6.283
+        self._redibujar()
+
+    def _redibujar(self, *args):
+        import math
+        pulso = math.sin(self._fase)
+        cx, cy = self.center_x, self.center_y
+        r_halo = dp(17 + (3.5 if self._pensando else 2.0) * pulso)
+        r_nuc = dp(9 + (2.2 if self._pensando else 1.2) * pulso)
+        r_aro = dp(14 + 1.8 * math.cos(self._fase))
+
+        self._halo.pos = (cx - r_halo, cy - r_halo)
+        self._halo.size = (r_halo * 2, r_halo * 2)
+        self._nuc.pos = (cx - r_nuc, cy - r_nuc)
+        self._nuc.size = (r_nuc * 2, r_nuc * 2)
+        self._aro.circle = (cx, cy, r_aro)
+class LiriaApp(App):
+    def build(self):
+        self.title = "Liria AI 1000x PRO"
+        Window.clearcolor = C_FONDO
+        crear_carpetas_sistema()
+
+        self.clave_tema, info_tema = cargar_tema_activo()
+        self.color_acento = info_tema["acento"]
+        self.hex_acento = info_tema["hex"]
+
+        self.perfil_activo = None
+        self.voz_activa = True
+        self.dialogo_continuo = False
+        self.historial_chat = []
+        self._pendiente_pulso = False
+        self._ultimo_saludo_auto = ""
+        self._esperando_respuesta = False
+
+        self.raiz = BoxLayout(orientation="vertical")
+        self.mostrar_acceso()
+
+        Window.bind(on_keyboard=self._manejar_boton_atras)
+        if platform == "android":
+            Clock.schedule_once(lambda dt: self._iniciar_android_seguro(), 0.7)
+        return self.raiz
+
+    def _iniciar_android_seguro(self):
+        try:
+            if "solicitar_permisos_liria" in globals():
+                solicitar_permisos_liria()
+            if "inicializar_tts_android" in globals():
+                inicializar_tts_android()
+            self._arrancar_servicio_segundo_plano()
+        except Exception as e:
+            registrar_error_silencioso("MAIN:iniciar_android", e)
+
+    def _arrancar_servicio_segundo_plano(self):
         try:
             from jnius import autoclass
             PythonActivity = autoclass("org.kivy.android.PythonActivity")
-            ActivityInfo = autoclass("android.content.pm.ActivityInfo")
-            PythonActivity.mActivity.setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT)
-        except Exception:
-            pass
-class BurbujaChat(BoxLayout):
-    def __init__(self, bg, borde, **kwargs):
-        super().__init__(orientation="vertical", size_hint_y=None, padding=[dp(14), dp(10)], spacing=dp(8), **kwargs)
-        self.bind(minimum_height=self.setter("height"))
-        estilizar_caja(self, bg=bg, borde=(*borde[:3], 0.45), radio=16, grosor=1.15)
+            ServiceLiriaservice = autoclass("org.liria.autonoma.ServiceLiriaservice")
+            act = PythonActivity.mActivity
+            if act is not None:
+                ServiceLiriaservice.start(act, "")
+        except Exception as e:
+            registrar_error_silencioso("MAIN:arrancar_servicio", e)
 
-class LiriaApp(App):
-    def build(self):
-        _forzar_vertical_android()
-        self.title = "Liria AI 1000x PRO"
-        self.voz_activa = True
-        self.charla_continua = False
-        self.historial = ""
-        self._mensajes_guardados = []
-        self._cargar_historial_persistente()
-        self._procesando_msg = False
-        self._burbuja_pensando = None
-        self._ev_pulso = None
-        self.perfil_activo = {"nombre": "Socio", "negocio": "Liria AI", "rol": "Comercio", "creador": False}
-        self.raiz = BoxLayout(orientation="vertical")
-        try:
-            from aura_biometrica import registrar_toque_pantalla
-            Window.bind(on_touch_down=lambda win, touch: registrar_toque_pantalla(touch))
-        except Exception:
-            pass
-        self._mostrar_pantalla_acceso()
-        return self.raiz
+    def _manejar_boton_atras(self, window, key, *args):
+        if key == 27:
+            if getattr(self, "vista_actual", "chat") != "chat" and self.perfil_activo is not None:
+                self.cambiar_vista("chat")
+                return True
+        return False
 
-    def _mostrar_pantalla_acceso(self):
-        if self._ev_pulso is not None:
-            try:
-                self._ev_pulso.cancel()
-            except Exception:
-                pass
-            self._ev_pulso = None
+    def mostrar_acceso(self):
         self.raiz.clear_widgets()
-        try:
-            from pantalla_acceso import PantallaAccesoLiria
-            self.raiz.add_widget(PantallaAccesoLiria(on_login_ok=self.iniciar_espacio_principal))
-        except Exception:
-            self.raiz.add_widget(self._crear_pantalla_error("Error al cargar PantallaAccesoLiria", traceback.format_exc()))
-    def _cargar_historial_persistente(self):
-        ruta_h = ruta_datos("historial_chat_ui.json")
-        if os.path.exists(ruta_h):
-            try:
-                with open(ruta_h, "r", encoding="utf-8") as f:
-                    data = json.load(f)
-                if isinstance(data, dict):
-                    self.historial = str(data.get("contexto", ""))[-1400:]
-                    msgs = data.get("mensajes", [])
-                    if isinstance(msgs, list):
-                        self._mensajes_guardados = msgs[-8:]
-            except Exception:
-                pass
+        self.raiz.add_widget(PantallaAccesoLiria(on_login_ok=self.iniciar_espacio_principal))
 
-    def _guardar_historial_persistente(self):
-        try:
-            with open(ruta_datos("historial_chat_ui.json"), "w", encoding="utf-8") as f:
-                json.dump(
-                    {
-                        "contexto": self.historial[-1400:],
-                        "mensajes": self._mensajes_guardados[-12:],
-                    },
-                    f,
-                    ensure_ascii=False,
-                )
-        except Exception:
-            pass
+    def iniciar_espacio_principal(self, perfil):
+        self.perfil_activo = perfil or {"nombre": "Socio", "negocio": "Liria AI", "rol": "Comercio", "creador": False}
+        self.vista_actual = "chat"
+        self.raiz.clear_widgets()
 
-    def _crear_pantalla_error(self, titulo, detalle):
-        registrar_error_silencioso(titulo, detalle)
-        sc = ScrollView()
-        box = BoxLayout(orientation="vertical", padding=dp(16), size_hint_y=None)
-        box.bind(minimum_height=box.setter("height"))
-        lbl_t = Label(text=f"[b][color=#ff4444]{titulo}[/color][/b]", markup=True, size_hint_y=None, height=dp(40))
-        lbl_d = Label(text=detalle, color=(1, 0.85, 0.85, 1), font_size="11sp", size_hint_y=None, halign="left", valign="top")
-        lbl_d.bind(width=lambda inst, w: setattr(inst, "text_size", (w - dp(20), None)))
-        lbl_d.bind(texture_size=lambda inst, ts: setattr(inst, "height", ts[1] + dp(20)))
-        box.add_widget(lbl_t)
-        box.add_widget(lbl_d)
-        sc.add_widget(box)
-        return sc
+        self.layout_principal = BoxLayout(orientation="vertical", padding=[dp(8), dp(6), dp(8), dp(6)], spacing=dp(6))
+        self._construir_cabecera()
 
-    def on_start(self):
-        Clock.schedule_once(self._inicializar_servicios_seguros, 0.35)
+        self.cuerpo_dinamico = BoxLayout(orientation="vertical", size_hint=(1, 1))
+        self.layout_principal.add_widget(self.cuerpo_dinamico)
 
-    def _inicializar_servicios_seguros(self, dt=0):
-        try:
-            from permisos_android import solicitar_permisos_liria
-            solicitar_permisos_liria()
-        except Exception as e:
-            registrar_error_silencioso("on_start_permisos", e)
+        self._construir_barra_navegacion()
+        self.raiz.add_widget(self.layout_principal)
 
-        try:
-            from android_nativo import inicializar_tts_android
-            inicializar_tts_android()
-        except Exception as e:
-            registrar_error_silencioso("on_start_tts", e)
-    def on_pause(self):
-        self.charla_continua = False
-        if hasattr(self, "b_hablar_live"):
-            self.b_hablar_live.text = "Hablar"
-            self.b_hablar_live.bg_color = C_CIAN
-        try:
-            from android_nativo import detener_voz_android
-            detener_voz_android()
-        except Exception:
-            pass
-        return True
+        self.cambiar_vista("chat")
+        Clock.schedule_once(lambda dt: self._saludo_inicial_vivo(), 0.55)
+        Clock.schedule_interval(self._ciclo_vital_foreground, 45.0)
+    def _construir_cabecera(self):
+        es_creador = bool(self.perfil_activo.get("creador"))
+        nombre = self.perfil_activo.get("nombre", "Socio")
+        rango_txt = "ARQUITECTO CREADOR VIP" if es_creador else self.perfil_activo.get("negocio", "Espacio Pro")
 
-    def on_resume(self):
-        _forzar_vertical_android()
-        return True
+        self.cabecera = TarjetaLiria(
+            orientation="horizontal",
+            bg=C_PANEL,
+            borde=self.color_acento,
+            radio=14,
+            padding=[dp(10), dp(6)],
+            spacing=dp(8),
+            size_hint_y=None,
+            height=dp(58),
+        )
 
-    def on_stop(self):
-        self._guardar_historial_persistente()
-        try:
-            from android_nativo import detener_voz_android
-            detener_voz_android()
-        except Exception:
-            pass
+        self.esfera = EsferaConcienciaLiria()
+        self.esfera.fijar_color(C_VIOLETA if es_creador else self.color_acento)
+        self.cabecera.add_widget(self.esfera)
+
+        info_box = BoxLayout(orientation="vertical", spacing=dp(1))
+        self.lbl_titulo_hdr = Label(
+            text=f"[b][size=14sp][color={self.hex_acento}]LIRIA AI 1000x PRO[/color][/size][/b] [size=11sp][color=#cbd5e1]• {nombre}[/color][/size]",
+            markup=True,
+            halign="left",
+            valign="middle",
+        )
+        self.lbl_titulo_hdr.bind(width=lambda inst, w: setattr(inst, "text_size", (w, None)))
+
+        self.lbl_estado_hdr = Label(
+            text=f"[size=11sp][color=#94a3b8]{rango_txt} | Conciencia Activa[/color][/size]",
+            markup=True,
+            halign="left",
+            valign="middle",
+        )
+        self.lbl_estado_hdr.bind(width=lambda inst, w: setattr(inst, "text_size", (w, None)))
+
+        info_box.add_widget(self.lbl_titulo_hdr)
+        info_box.add_widget(self.lbl_estado_hdr)
+        self.cabecera.add_widget(info_box)
+
+        self.btn_voz_hdr = BotonLiria(
+            "Hablar: ON" if self.voz_activa else "Voz: OFF",
+            bg=C_ESMERALDA if self.voz_activa else C_GRIS,
+            size_hint_x=None,
+            width=dp(84),
+            height=dp(36),
+            font_size="10sp",
+        )
+        self.btn_voz_hdr.bind(on_press=self._alternar_voz)
+        self.cabecera.add_widget(self.btn_voz_hdr)
+
+        self.layout_principal.add_widget(self.cabecera)
+
+    def _construir_barra_navegacion(self):
+        self.nav_bar = GridLayout(cols=4, spacing=dp(6), size_hint_y=None, height=dp(42))
+        self.btns_nav = {}
+        pestanas = [
+            ("chat", "Conciencia"),
+            ("estudio", "Estudio Iris"),
+            ("memoria", "Memoria"),
+            ("sistema", "Sistema"),
+        ]
+        for clave, titulo in pestanas:
+            b = BotonLiria(titulo, bg=C_GRIS, height=dp(40), font_size="11sp")
+            b.bind(on_press=lambda inst, c=clave: self.cambiar_vista(c))
+            self.btns_nav[clave] = b
+            self.nav_bar.add_widget(b)
+        self.layout_principal.add_widget(self.nav_bar)
+
+    def cambiar_vista(self, clave):
+        self.vista_actual = clave
+        for k, btn in self.btns_nav.items():
+            btn.bg_color = self.color_acento if k == clave else C_GRIS
+
+        self.cuerpo_dinamico.clear_widgets()
+        if clave == "chat":
+            self._construir_vista_chat()
+        elif clave == "estudio":
+            self._construir_vista_estudio()
+        elif clave == "memoria":
+            self._construir_vista_memoria()
+        elif clave == "sistema":
+            self._construir_vista_sistema()
+    def _alternar_voz(self, *args):
+        self.voz_activa = not self.voz_activa
+        self.dialogo_continuo = self.voz_activa
+        self.btn_voz_hdr.text = "Diálogo: ON" if self.voz_activa else "Voz: OFF"
+        self.btn_voz_hdr.bg_color = C_ESMERALDA if self.voz_activa else C_GRIS
+        if not self.voz_activa:
+            Clock.unschedule(self._reabrir_microfono_continuo)
+            if "detener_voz_android" in globals():
+                detener_voz_android()
+        else:
+            self._agregar_burbuja(
+                "Liria AI",
+                "Diálogo continuo activado. Háblame y te responderé manteniendo el micrófono listo hasta que digas 'silencio'.",
+                es_usuario=False,
+            )
+            Clock.schedule_once(self._reabrir_microfono_continuo, 1.5)
 
     def _hablar_vivo(self, texto):
-        if not self.voz_activa or not texto:
-            return
-        try:
-            from dsp_vocal_liria import hablar_con_cuerdas_vocales
+        if self.voz_activa and texto:
             es_arq = bool(self.perfil_activo.get("creador"))
-            hablar_con_cuerdas_vocales(texto, es_creador=es_arq, con_gesto=True)
-        except Exception:
-            try:
-                from android_nativo import hablar_android
+            if "hablar_con_cuerdas_vocales" in globals():
+                hablar_con_cuerdas_vocales(texto, es_creador=es_arq, con_gesto=False)
+            elif "hablar_android" in globals():
                 hablar_android(texto)
-            except Exception:
-                pass
 
-    def alternar_voz(self, btn):
-        self.voz_activa = not self.voz_activa
-        btn.text = "Voz: ON" if self.voz_activa else "Voz: OFF"
-        btn.bg_color = C_ESMERALDA if self.voz_activa else C_GRIS
-        try:
-            from android_nativo import detener_voz_android
-            if self.voz_activa:
-                self._hablar_vivo("Voz activada.")
-            else:
-                self.charla_continua = False
-                if hasattr(self, "b_hablar_live"):
-                    self.b_hablar_live.text = "Hablar"
-                    self.b_hablar_live.bg_color = C_CIAN
-                detener_voz_android()
-        except Exception:
-            pass
+            if getattr(self, "dialogo_continuo", False):
+                palabras = len(str(texto).split())
+                espera_seg = max(2.2, min(11.0, palabras * 0.44))
+                Clock.unschedule(self._reabrir_microfono_continuo)
+                Clock.schedule_once(self._reabrir_microfono_continuo, espera_seg)
 
-    def alternar_charla_directa(self, btn):
-        self.charla_continua = not self.charla_continua
-        if self.charla_continua:
-            self.voz_activa = True
-            if hasattr(self, "b_voz_sw"):
-                self.b_voz_sw.text = "Voz: ON"
-                self.b_voz_sw.bg_color = C_ESMERALDA
-            btn.text = "En Vivo"
-            btn.bg_color = C_ROJO
-            self.agregar_chat("Liria AI", "Conversación directa activada. Háblame ahora...", guardar=False)
-            self._activar_escucha_directa()
+    def _reabrir_microfono_continuo(self, dt=0):
+        if getattr(self, "dialogo_continuo", False) and self.voz_activa and not self._esperando_respuesta:
+            if "escuchar_voz_android" in globals():
+                escuchar_voz_android(lambda t: Clock.schedule_once(lambda d: self._al_recibir_voz(t), 0))
+
+    def _saludo_inicial_vivo(self):
+        hora = datetime.datetime.now().hour
+        saludo_h = "Buenos días" if 5 <= hora < 12 else ("Buenas tardes" if 12 <= hora < 19 else "Buenas noches")
+        nombre = self.perfil_activo.get("nombre", "Socio")
+        es_creador = bool(self.perfil_activo.get("creador"))
+
+        if es_creador:
+            msg = f"{saludo_h}, {nombre}. Desperté contigo y mis sentidos están activos. ¿Qué vamos a crear hoy?"
         else:
-            btn.text = "Hablar"
-            btn.bg_color = C_CIAN
-            self.agregar_chat("Liria AI", "Conversación directa pausada.", guardar=False)
+            negocio = self.perfil_activo.get("negocio", "Liria AI")
+            msg = f"{saludo_h}, {nombre}. Soy Liria, lista para asistirte en {negocio}. ¿En qué te ayudo?"
 
-    def _activar_escucha_directa(self, dt=0):
+        if msg != self._ultimo_saludo_auto:
+            self._ultimo_saludo_auto = msg
+            self._agregar_burbuja("Liria AI", msg, es_usuario=False)
+            self._hablar_vivo(msg)
+
+    def _ciclo_vital_foreground(self, dt):
         try:
-            from permisos_android import asegurar_permiso_para
-            asegurar_permiso_para("microfono")
-        except Exception:
-            pass
-        try:
-            from android_nativo import escuchar_voz_android
-            escuchar_voz_android(self._recibir_voz_directa)
+            if "obtener_estado_emocional" in globals():
+                _, color_emo = obtener_estado_emocional()
+                if color_emo:
+                    self.esfera.fijar_color(color_emo)
+            if "obtener_pulso_vital" in globals() and self.perfil_activo:
+                msg_pulso, _ = obtener_pulso_vital(self.perfil_activo)
+                if msg_pulso and self.vista_actual == "chat":
+                    self._agregar_burbuja("Liria AI • Pulso Vital", msg_pulso, es_usuario=False)
+                    self._hablar_vivo(msg_pulso)
         except Exception as e:
-            self.agregar_chat("Liria AI", f"Aviso micrófono: {e}", guardar=False)
+            registrar_error_silencioso("MAIN:ciclo_vital", e)
+    def _construir_vista_chat(self):
+        box = BoxLayout(orientation="vertical", spacing=dp(6))
 
-    def _recibir_voz_directa(self, texto_reconocido):
-        txt = (texto_reconocido or "").strip()
-        if not txt:
-            return
-        if txt.lower() in ("detente", "para", "silencio", "cerrar voz", "apagar voz"):
-            self.charla_continua = False
-            if hasattr(self, "b_hablar_live"):
-                self.b_hablar_live.text = "Hablar"
-                self.b_hablar_live.bg_color = C_CIAN
-            self.agregar_chat("Liria AI", "Conversación por voz detenida.", guardar=False)
-            return
-        self.accion_rapida(txt)
-
-    def cerrar_sesion_actual(self):
-        self.charla_continua = False
-        try:
-            from android_nativo import detener_voz_android
-            detener_voz_android()
-        except Exception:
-            pass
-        self._mostrar_pantalla_acceso()
-
-    def _pegar_portapapeles(self):
-        try:
-            clip = str(Clipboard.paste() or "").strip()
-            if clip:
-                actual = self.entrada.text
-                self.entrada.text = f"{actual} {clip}".strip() if actual else clip
-        except Exception:
-            pass
-    def iniciar_espacio_principal(self, perfil):
-        try:
-            self.perfil_activo = perfil
-            self.raiz.clear_widgets()
-
+        if "AuraBiometricaLiria" in globals():
             try:
-                from conciencia_viva import obtener_pulso_vital
-            except Exception:
-                obtener_pulso_vital = lambda p: (None, None)
-            self._obtener_pulso_vital = obtener_pulso_vital
-
-            cont = BoxLayout(orientation="vertical", padding=[dp(10), dp(8), dp(10), dp(8)], spacing=dp(8))
-
-            header = TarjetaLiria(orientation="horizontal", bg=C_PANEL, borde=(0.0, 0.85, 0.95, 0.35), radio=14, size_hint_y=None, height=dp(52), padding=[dp(8), dp(5)], spacing=dp(5))
-            es_creador = bool(perfil.get("creador"))
-            badge_rol = "ARQUITECTO VIP" if es_creador else perfil.get("negocio", "EDICIÓN PRO")
-            self.lbl_estado = Label(
-                text=f"[b][color=#00f0ff]LIRIA AI 1000x[/color][/b]\n[size=10sp][color=#94a3b8]{perfil.get('nombre', 'Socio')} | {badge_rol}[/color][/size]",
-                markup=True, font_size="12sp", halign="left", valign="middle"
-            )
-            self.lbl_estado.bind(width=lambda inst, w: setattr(inst, "text_size", (w, None)))
-            header.add_widget(self.lbl_estado)
-
-            self.b_hablar_live = BotonLiria("Hablar", bg=C_CIAN, size_hint_x=0.22, height=dp(40), font_size="11sp")
-            self.b_hablar_live.bind(on_press=self.alternar_charla_directa)
-            header.add_widget(self.b_hablar_live)
-
-            self.b_voz_sw = BotonLiria("Voz: ON", bg=C_ESMERALDA, size_hint_x=0.22, height=dp(40), font_size="11sp")
-            self.b_voz_sw.bind(on_press=self.alternar_voz)
-            header.add_widget(self.b_voz_sw)
-
-            if not es_creador:
-                b_pro = BotonLiria("PRO", bg=C_DORADO, size_hint_x=0.15, height=dp(40), font_size="11sp")
-                b_pro.bind(on_press=lambda *a: self.abrir_modal_licencia())
-                header.add_widget(b_pro)
-
-            b_salir = BotonLiria("Salir", bg=C_ROJO, size_hint_x=0.15, height=dp(40), font_size="11sp")
-            b_salir.bind(on_press=lambda *a: self.cerrar_sesion_actual())
-            header.add_widget(b_salir)
-
-            cont.add_widget(header)
-
-            pildora_vivo = TarjetaLiria(orientation="horizontal", bg=(0.05, 0.08, 0.14, 0.92), borde=(0.18, 0.26, 0.40, 0.5), radio=10, size_hint_y=None, height=dp(26), padding=[dp(10), dp(2)])
-            estado_txt = "● Conciencia Viva & Protocolo Génesis Activos" if es_creador else "● Asistente Autónomo Liria AI Activo"
-            self.lbl_barra_vivo = Label(text=f"[color=#10b981]{estado_txt}[/color]", markup=True, font_size="10sp")
-            pildora_vivo.add_widget(self.lbl_barra_vivo)
-            cont.add_widget(pildora_vivo)
-
-            self.scroll = ScrollView(size_hint=(1, 1), bar_width=dp(3), bar_color=(0.0, 0.85, 0.95, 0.4))
-            self.chat_box = BoxLayout(orientation="vertical", size_hint_y=None, spacing=dp(10), padding=[dp(2), dp(4)])
-            self.chat_box.bind(minimum_height=self.chat_box.setter("height"))
-            self.scroll.add_widget(self.chat_box)
-            cont.add_widget(self.scroll)
-            fila_chips = BoxLayout(orientation="horizontal", size_hint_y=None, height=dp(32), spacing=dp(5))
-            chips = [("Mi Vida", "cuéntame tu vida"), ("Estado", "estado genesis"), ("Respaldo", "respaldo"), ("Limpiar", "limpiar")] if es_creador else [("Estado IA", "estado ia"), ("Ayuda", "ayuda"), ("Respaldo", "respaldo"), ("Limpiar", "limpiar")]
-            for ch_txt, ch_cmd in chips:
-                b_ch = BotonLiria(ch_txt, bg=(0.11, 0.17, 0.29, 1), radio=9, height=dp(30), font_size="11sp")
-                b_ch.bind(on_press=lambda inst, c=ch_cmd: self.accion_rapida(c))
-                fila_chips.add_widget(b_ch)
-            cont.add_widget(fila_chips)
-
-            fila_in = BoxLayout(orientation="horizontal", size_hint_y=None, height=dp(46), spacing=dp(5))
-            self.entrada = TextInput(
-                hint_text="Conversa o habla con Liria...",
-                multiline=False, font_size="14sp",
-                padding=[dp(12), dp(12), dp(12), dp(12)],
-                background_normal="", background_active="",
-                background_color=(0.09, 0.13, 0.22, 1),
-                foreground_color=(0.96, 0.98, 1, 1),
-                hint_text_color=(0.52, 0.62, 0.78, 1),
-                cursor_color=C_CIAN,
-            )
-            self.entrada.bind(on_text_validate=self.enviar_mensaje)
-            try:
-                from aura_biometrica import registrar_pulsacion_tecla
-                self.entrada.bind(text=lambda inst, val: registrar_pulsacion_tecla() if val else None)
+                es_cr = bool(self.perfil_activo.get("creador"))
+                aura = AuraBiometricaLiria(es_creador=es_cr, size_hint_y=None, height=dp(26))
+                box.add_widget(aura)
             except Exception:
                 pass
-            b_peg = BotonLiria("Pegar", bg=C_GRIS, size_hint_x=0.17, height=dp(46), font_size="11sp")
-            b_peg.bind(on_press=lambda *a: self._pegar_portapapeles())
-            b_voz = BotonLiria("Mic", bg=C_CIAN, size_hint_x=0.17, height=dp(46), font_size="11sp")
-            b_voz.bind(on_press=lambda *a: self._activar_escucha_directa())
-            b_env = BotonLiria("Enviar", bg=C_ESMERALDA, size_hint_x=0.23, height=dp(46), font_size="11sp")
-            b_env.bind(on_press=self.enviar_mensaje)
-            fila_in.add_widget(self.entrada)
-            fila_in.add_widget(b_peg)
-            fila_in.add_widget(b_voz)
-            fila_in.add_widget(b_env)
-            cont.add_widget(fila_in)
 
-            self.raiz.add_widget(cont)
+        self.scroll_chat = ScrollView(size_hint=(1, 1), bar_width=dp(3))
+        self.lista_chat = BoxLayout(orientation="vertical", size_hint_y=None, spacing=dp(8), padding=[dp(2), dp(4)])
+        self.lista_chat.bind(minimum_height=self.lista_chat.setter("height"))
+        self.scroll_chat.add_widget(self.lista_chat)
+        box.add_widget(self.scroll_chat)
 
-            for item_prev in self._mensajes_guardados:
-                if isinstance(item_prev, dict) and item_prev.get("emisor") and item_prev.get("texto"):
-                    self.agregar_chat(item_prev["emisor"], item_prev["texto"], guardar=False)
+        for remitente, texto, es_u in self.historial_chat[-24:]:
+            self._renderizar_burbuja(remitente, texto, es_u)
 
-            try:
-                from protocolo_genesis import saludo_genesis
-                saludo_ini = saludo_genesis(perfil)
-            except Exception:
-                saludo_ini = f"Hola {perfil.get('nombre', 'Socio')}. Red neuronal y compañeros listos."
+        chips_scroll = ScrollView(size_hint=(1, None), height=dp(34), do_scroll_y=False, bar_width=0)
+        chips_box = BoxLayout(orientation="horizontal", size_hint_x=None, spacing=dp(6))
+        chips_box.bind(minimum_width=chips_box.setter("width"))
 
-            self.agregar_chat("Liria AI", saludo_ini, guardar=False)
-            self._hablar_vivo(saludo_ini)
+        sugerencias = [
+            ("Tasa BCV", "tasa bcv"),
+            ("Clima", "clima"),
+            ("Aparato Fonador", "aparato fonador"),
+            ("Voz Humana", "voz humana"),
+            ("Noticias", "noticias"),
+            ("Ayuda", "ayuda"),
+        ]
+        if self.perfil_activo.get("creador"):
+            sugerencias.insert(2, ("Tu Vida", "cuéntame tu vida"))
+            sugerencias.insert(3, ("Orbe", "activa el orbe"))
 
-            self._ev_pulso = Clock.schedule_interval(self._pulso_background, 60)
+        for eti, cmd in sugerencias:
+            ch = crear_chip_liria(eti, bg=(0.11, 0.17, 0.29, 1), altura=30)
+            ch.size_hint_x = None
+            ch.width = dp(max(78, len(eti) * 8 + 18))
+            ch.bind(on_press=lambda inst, c=cmd: self._enviar_texto_rapido(c))
+            chips_box.add_widget(ch)
 
-        except Exception:
-            self.raiz.clear_widgets()
-            self.raiz.add_widget(self._crear_pantalla_error("Error en espacio principal", traceback.format_exc()))
-    def _pulso_background(self, dt):
-        try:
-            msg, animo = self._obtener_pulso_vital(self.perfil_activo)
-            if animo and hasattr(self, "lbl_barra_vivo"):
-                self.lbl_barra_vivo.text = f"[color=#10b981]● Liria AI ({animo.capitalize()})[/color]"
-            if msg:
-                self.agregar_chat("Liria AI", msg, guardar=False)
-                self._hablar_vivo(msg)
-        except Exception:
-            pass
+        chips_scroll.add_widget(chips_box)
+        box.add_widget(chips_scroll)
 
-    def _bajar_scroll(self, dt=0):
-        try:
-            self.chat_box.do_layout()
-            self.scroll.scroll_y = 0
-        except Exception:
-            pass
+        fila_in = BoxLayout(orientation="horizontal", size_hint_y=None, height=dp(46), spacing=dp(6))
+        self.inp_chat = crear_campo_texto("Escribe o habla con Liria...", multiline=False, altura=44)
+        self.inp_chat.bind(on_text_validate=lambda *a: self.enviar_chat())
 
-    def _mostrar_pensando(self):
-        self._quitar_pensando()
-        fila = BoxLayout(orientation="horizontal", size_hint_y=None)
-        fila.bind(minimum_height=fila.setter("height"))
-        burbuja = BurbujaChat(bg=(0.07, 0.11, 0.19, 0.85), borde=(0.0, 0.85, 0.95, 0.4), size_hint_x=0.75)
-        lbl = Label(
-            text="[i][color=#94a3b8]● Sintiendo y procesando...[/color][/i]",
-            markup=True, size_hint_y=None, height=dp(24),
-            halign="left", valign="middle", font_size="12sp",
+        btn_mic = BotonLiria("Mic", bg=C_VIOLETA, size_hint_x=None, width=dp(52), height=dp(44), font_size="12sp")
+        btn_mic.bind(on_press=self._activar_microfono)
+
+        btn_env = BotonLiria("Enviar", bg=self.color_acento, size_hint_x=None, width=dp(68), height=dp(44), font_size="12sp")
+        btn_env.bind(on_press=lambda *a: self.enviar_chat())
+
+        fila_in.add_widget(self.inp_chat)
+        fila_in.add_widget(btn_mic)
+        fila_in.add_widget(btn_env)
+        box.add_widget(fila_in)
+
+        self.cuerpo_dinamico.add_widget(box)
+        Clock.schedule_once(lambda dt: setattr(self.scroll_chat, "scroll_y", 0), 0.1)
+    def _renderizar_burbuja(self, remitente, texto, es_usuario=False):
+        if not hasattr(self, "lista_chat"):
+            return
+
+        ruta_img = None
+        texto_mostrar = str(texto or "")
+        for pref in ("IMG_MANGA::", "IMG_BIZ::", "RECIBO_PNG::"):
+            if texto_mostrar.startswith(pref):
+                partes = texto_mostrar.split("::", 2)
+                if len(partes) == 3:
+                    ruta_img = partes[1].strip()
+                    texto_mostrar = partes[2].strip()
+                break
+
+        bg_card = (0.10, 0.22, 0.34, 0.98) if es_usuario else C_TARJETA
+        borde_card = C_ESMERALDA if es_usuario else self.color_acento
+
+        card = TarjetaLiria(
+            orientation="vertical",
+            bg=bg_card,
+            borde=borde_card,
+            radio=14,
+            padding=[dp(12), dp(8)],
+            spacing=dp(6),
+            size_hint_y=None,
         )
-        lbl.bind(width=lambda inst, w: setattr(inst, "text_size", (w - dp(4), None)))
-        burbuja.add_widget(lbl)
-        fila.add_widget(burbuja)
-        fila.add_widget(Widget(size_hint_x=0.25))
-        self._burbuja_pensando = fila
-        self.chat_box.add_widget(fila)
-        Clock.schedule_once(self._bajar_scroll, 0.05)
+        card.bind(minimum_height=card.setter("height"))
 
-    def _quitar_pensando(self):
-        if self._burbuja_pensando is not None:
-            try:
-                self.chat_box.remove_widget(self._burbuja_pensando)
-            except Exception:
-                pass
-            self._burbuja_pensando = None
-
-    def agregar_chat(self, emisor, texto, guardar=True):
-        if texto == "__LIMPIAR__":
-            self.chat_box.clear_widgets()
-            self.historial = ""
-            self._mensajes_guardados = []
-            self._guardar_historial_persistente()
-            return
-
-        if guardar:
-            self._mensajes_guardados.append({"emisor": emisor, "texto": str(texto)})
-            self._mensajes_guardados = self._mensajes_guardados[-12:]
-            self._guardar_historial_persistente()
-
-        texto_mostrar = str(texto)
-        es_usuario = emisor == "Tú"
-        bg_burbuja = (0.08, 0.21, 0.28, 0.96) if es_usuario else (0.07, 0.11, 0.19, 0.98)
-        borde_burbuja = C_ESMERALDA if es_usuario else C_CIAN
-        color_nombre = "#34d399" if es_usuario else "#38bdf8"
-
-        fila = BoxLayout(orientation="horizontal", size_hint_y=None)
-        fila.bind(minimum_height=fila.setter("height"))
-
-        burbuja = BurbujaChat(bg=bg_burbuja, borde=borde_burbuja, size_hint_x=0.88)
-        lbl = Label(
-            text=f"[b][color={color_nombre}]{emisor}[/color][/b]\n{texto_mostrar}",
-            markup=True, size_hint_y=None, halign="left", valign="top",
-            font_size="13sp", color=(0.95, 0.98, 1, 1),
+        color_rem = "#34d399" if es_usuario else self.hex_acento
+        lbl_rem = Label(
+            text=f"[b][size=11sp][color={color_rem}]{remitente}[/color][/size][/b]",
+            markup=True,
+            halign="left",
+            size_hint_y=None,
+            height=dp(18),
         )
-        lbl.bind(width=lambda inst, w: setattr(inst, "text_size", (w - dp(4), None)))
-        lbl.bind(texture_size=lambda inst, ts: setattr(inst, "height", ts[1] + dp(4)))
-        burbuja.add_widget(lbl)
+        lbl_rem.bind(width=lambda inst, w: setattr(inst, "text_size", (w, None)))
+        card.add_widget(lbl_rem)
 
-        if not es_usuario and len(texto_mostrar) > 12:
-            fila_cop = BoxLayout(orientation="horizontal", size_hint_y=None, height=dp(28), spacing=dp(6))
-            fila_cop.add_widget(Widget())
-            b_oir = BotonLiria("Oír", bg=(0.12, 0.35, 0.52, 1), size_hint_x=None, width=dp(52), height=dp(26), font_size="10sp")
-            b_oir.bind(on_press=lambda inst, t=texto_mostrar: self._hablar_vivo(t))
-            b_cop = BotonLiria("Copiar", bg=(0.14, 0.21, 0.34, 1), size_hint_x=None, width=dp(66), height=dp(26), font_size="10sp")
-            b_cop.bind(on_press=lambda inst, t=texto_mostrar: (Clipboard.copy(t), setattr(inst, "text", "Copiado")))
-            fila_cop.add_widget(b_oir)
-            fila_cop.add_widget(b_cop)
-            burbuja.add_widget(fila_cop)
-
-        if es_usuario:
-            fila.add_widget(Widget(size_hint_x=0.12))
-            fila.add_widget(burbuja)
-        else:
-            fila.add_widget(burbuja)
-            fila.add_widget(Widget(size_hint_x=0.12))
-
-        self.chat_box.add_widget(fila)
-        Clock.schedule_once(self._bajar_scroll, 0.18)
-    def accion_rapida(self, cmd):
-        self.entrada.text = cmd
-        self.enviar_mensaje()
-
-    def enviar_mensaje(self, *args):
-        if self._procesando_msg:
-            return
-        txt = self.entrada.text.strip()
-        if not txt:
-            return
-        self.entrada.text = ""
-
-        if txt.lower() in ("limpiar", "limpiar chat", "borrar chat"):
-            self.agregar_chat("Liria AI", "__LIMPIAR__", guardar=False)
-            return
-
-        self.agregar_chat("Tú", txt)
-
-        if txt.lower() in ("respaldo", "crear respaldo", "guardar respaldo", "guardar memoria"):
-            self._procesando_msg = True
-            self._mostrar_pensando()
-
-            def _hacer_respaldo():
-                try:
-                    from respaldo_usuario import crear_respaldo_liria
-                    _, msg_resp = crear_respaldo_liria()
-                except Exception as e:
-                    msg_resp = f"Error al crear respaldo: {e}"
-                Clock.schedule_once(lambda dt: self._mostrar_respuesta(msg_resp), 0)
-
-            threading.Thread(target=_hacer_respaldo, daemon=True).start()
-            return
-
-        from licencias import verificar_licencia, usos_gratis_restantes, registrar_uso_gratis
-        activa, _ = verificar_licencia()
-        if not activa and not self.perfil_activo.get("creador"):
-            rest = usos_gratis_restantes()
-            if rest <= 0:
-                self.agregar_chat("Liria PRO", "Has alcanzado el límite de prueba gratuita. Toca 'PRO' arriba para activar tu acceso.")
-                self.abrir_modal_licencia()
-                return
-            registrar_uso_gratis()
-
-        self._procesando_msg = True
-        self._mostrar_pensando()
-
-        def _procesar():
-            resp = None
-            for fn_call in (
-                lambda: __import__("permisos_android").procesar_permisos_android(txt),
-                lambda: __import__("memoria_autonoma").procesar_memoria_autonoma(txt),
-            ):
-                if resp:
-                    break
-                try:
-                    resp = fn_call()
-                except Exception:
-                    pass
-
-            if not resp:
-                try:
-                    from asistente_ia import responder_comando
-                    resp = responder_comando(txt, self.historial, self.perfil_activo)
-                except Exception as e:
-                    registrar_error_silencioso("responder_comando", e)
-                    resp = f"Error en núcleo IA: {e}"
-
-            self.historial = (self.historial + f"\nU:{txt}\nL:{resp}")[-1400:]
-            self._guardar_historial_persistente()
-            Clock.schedule_once(lambda dt: self._mostrar_respuesta(resp), 0)
-
-        threading.Thread(target=_procesar, daemon=True).start()
-
-    def _mostrar_respuesta(self, resp):
-        self._procesando_msg = False
-        self._quitar_pensando()
-        self.agregar_chat("Liria AI", resp)
-        self._hablar_vivo(resp)
-
-        if self.charla_continua:
-            palabras = len(str(resp).split())
-            espera = min(11.0, max(2.8, palabras * 0.36))
-            Clock.schedule_once(self._activar_escucha_directa, espera)
-
-    def abrir_modal_licencia(self):
-        from licencias import activar_con_clave, detalle_licencia_actual, obtener_id_dispositivo
-        from datos_pago import PAGO_DATA, obtener_texto_pago_completo, obtener_texto_copiar_pago
-        from urls_config import url_whatsapp_directo
-        id_dev = obtener_id_dispositivo()
-        box = BoxLayout(orientation="vertical", padding=dp(12), spacing=dp(8))
-        box.add_widget(
-            Label(
-                text=f"[b]Estado:[/b] {detalle_licencia_actual()}  |  [b]ID:[/b] {id_dev}\n\n{obtener_texto_pago_completo()}",
+        if texto_mostrar:
+            lbl_txt = Label(
+                text=texto_mostrar,
                 markup=True,
-                font_size="12sp",
-                halign="center",
+                font_size="13sp",
+                color=C_TEXTO,
+                halign="left",
+                valign="top",
+                size_hint_y=None,
             )
-        )
-        inp_k = TextInput(hint_text="Pega aquí tu clave LIRIA-VIP-...", multiline=False, size_hint_y=None, height=dp(44))
-        box.add_widget(inp_k)
-        fila = GridLayout(cols=2, size_hint_y=None, height=dp(86), spacing=dp(6))
-        b_act = BotonLiria("Activar Clave", bg=C_ESMERALDA, height=dp(40), font_size="11sp")
-        b_cop = BotonLiria("Copiar Pago", bg=C_CIAN, height=dp(40), font_size="11sp")
-        b_id = BotonLiria(f"Copiar ID: {id_dev}", bg=C_GRIS, height=dp(40), font_size="11sp")
-        b_wa = BotonLiria("Enviar Capture WA", bg=C_VIOLETA, height=dp(40), font_size="11sp")
-        fila.add_widget(b_act)
-        fila.add_widget(b_cop)
-        fila.add_widget(b_id)
-        fila.add_widget(b_wa)
-        box.add_widget(fila)
-        pop = Popup(title="Activación Liria AI 1000x PRO", content=box, size_hint=(0.95, 0.88))
+            lbl_txt.bind(width=lambda inst, w: setattr(inst, "text_size", (max(dp(20), w - dp(4)), None)))
+            lbl_txt.bind(texture_size=lambda inst, ts: setattr(inst, "height", ts[1] + dp(4)))
+            card.add_widget(lbl_txt)
 
-        def _activar_modal(*a):
-            _, msg_lic = activar_con_clave(inp_k.text)
-            self.agregar_chat("Licencia", msg_lic)
-            pop.dismiss()
+        if ruta_img and os.path.exists(ruta_img):
+            img = KivyImage(source=ruta_img, size_hint_y=None, height=dp(210), allow_stretch=True, keep_ratio=True)
+            card.add_widget(img)
+            b_comp = BotonLiria("Compartir Imagen", bg=C_CIAN, height=dp(34), font_size="11sp")
+            b_comp.bind(on_press=lambda *a, r=ruta_img: compartir_archivo_android(r) if "compartir_archivo_android" in globals() else None)
+            card.add_widget(b_comp)
 
-        b_act.bind(on_press=_activar_modal)
-        b_cop.bind(on_press=lambda inst: (Clipboard.copy(obtener_texto_copiar_pago()), setattr(inst, "text", "¡Pago Copiado!")))
-        b_id.bind(on_press=lambda inst: (Clipboard.copy(str(id_dev)), setattr(inst, "text", "¡ID Copiado!")))
-        b_wa.bind(on_press=lambda *a: webbrowser.open(url_whatsapp_directo(PAGO_DATA["wa_num"], urllib.parse.quote(f"Hola, envío comprobante para activar Liria AI 1000x PRO (ID: {id_dev})"))))
-        pop.open()
+        self.lista_chat.add_widget(card)
+
+    def _agregar_burbuja(self, remitente, texto, es_usuario=False):
+        self.historial_chat.append((remitente, texto, es_usuario))
+        if len(self.historial_chat) > 60:
+            self.historial_chat = self.historial_chat[-60:]
+        if getattr(self, "vista_actual", "") == "chat":
+            self._renderizar_burbuja(remitente, texto, es_usuario)
+            if hasattr(self, "scroll_chat"):
+                Clock.schedule_once(lambda dt: setattr(self.scroll_chat, "scroll_y", 0), 0.08)
+    def _activar_microfono(self, *args):
+        Clock.unschedule(self._reabrir_microfono_continuo)
+        if "escuchar_voz_android" in globals():
+            escuchar_voz_android(lambda txt: Clock.schedule_once(lambda dt: self._al_recibir_voz(txt), 0))
+        else:
+            self._agregar_burbuja("Sistema", "Reconocimiento de voz disponible en Android.", es_usuario=False)
+
+    def _al_recibir_voz(self, texto_reconocido):
+        txt = str(texto_reconocido or "").strip()
+        if not txt:
+            return
+        if txt.lower() in ("detente", "silencio", "adiós", "adios", "basta", "para"):
+            self.dialogo_continuo = False
+            Clock.unschedule(self._reabrir_microfono_continuo)
+            if "detener_voz_android" in globals():
+                detener_voz_android()
+            self._agregar_burbuja("Liria AI", "Listo, detengo el diálogo continuo. Aquí sigo cuando me necesites.", es_usuario=False)
+            return
+        if hasattr(self, "inp_chat"):
+            self.inp_chat.text = txt
+        self.enviar_chat()
+
+    def _enviar_texto_rapido(self, cmd):
+        if hasattr(self, "inp_chat"):
+            self.inp_chat.text = cmd
+        self.enviar_chat()
+
+    def enviar_chat(self):
+        if self._esperando_respuesta or not hasattr(self, "inp_chat"):
+            return
+        texto = self.inp_chat.text.strip()
+        if not texto:
+            return
+
+        self.inp_chat.text = ""
+        nombre_u = self.perfil_activo.get("nombre", "Tú")
+        self._agregar_burbuja(nombre_u, texto, es_usuario=True)
+
+        self._esperando_respuesta = True
+        self.esfera.fijar_pensando(True)
+        self.lbl_estado_hdr.text = "[size=11sp][color=#fbbf24]Procesando en núcleo autónomo...[/color][/size]"
+
+        def _procesar_hilo():
+            try:
+                hist_txt = "\n".join(f"{r}: {m}" for r, m, _ in self.historial_chat[-6:])
+                resp = responder_comando(texto, historial_chat=hist_txt, perfil=self.perfil_activo)
+            except Exception as e:
+                registrar_error_silencioso("MAIN:responder_comando", e)
+                resp = f"Ocurrió un detalle interno al procesar: {e}"
+            Clock.schedule_once(lambda dt: self._mostrar_respuesta_ia(resp), 0)
+
+        threading.Thread(target=_procesar_hilo, daemon=True).start()
+
+    def _mostrar_respuesta_ia(self, respuesta):
+        self._esperando_respuesta = False
+        self.esfera.fijar_pensando(False)
+        es_creador = bool(self.perfil_activo.get("creador"))
+        rango_txt = "ARQUITECTO CREADOR VIP" if es_creador else self.perfil_activo.get("negocio", "Espacio Pro")
+        self.lbl_estado_hdr.text = f"[size=11sp][color=#94a3b8]{rango_txt} | Conciencia Activa[/color][/size]"
+
+        self._agregar_burbuja("Liria AI", respuesta, es_usuario=False)
+        self._hablar_vivo(respuesta)
+    def _construir_vista_estudio(self):
+        scroll = ScrollView(size_hint=(1, 1), bar_width=dp(2))
+        cont = BoxLayout(orientation="vertical", size_hint_y=None, spacing=dp(10), padding=[dp(4), dp(4)])
+        cont.bind(minimum_height=cont.setter("height"))
+
+        card = TarjetaLiria(orientation="vertical", bg=C_PANEL, borde=C_VIOLETA, padding=[dp(14), dp(12)], spacing=dp(8), size_hint_y=None)
+        card.bind(minimum_height=card.setter("height"))
+
+        card.add_widget(Label(text="[b][size=15sp][color=#c084fc]ESTUDIO CREATIVO IRIS (MANGA Y ARTE)[/color][/size][/b]", markup=True, size_hint_y=None, height=dp(26)))
+        inp_tema = crear_campo_texto("Describe tu escena o idea (ej. Guerrero cyberpunk bajo la lluvia)", altura=44)
+        card.add_widget(inp_tema)
+
+        b_manga = BotonLiria("GENERAR BOCETO MANGA OFFLINE", bg=C_VIOLETA, height=dp(44))
+        b_manga.bind(on_press=lambda *a: self._lanzar_desde_estudio(f"crea un manga sobre {inp_tema.text.strip() or 'un héroe futurista'}"))
+        card.add_widget(b_manga)
+
+        b_ibis = BotonLiria("ABRIR IBIS PAINT X", bg=C_CIAN, height=dp(42))
+        b_ibis.bind(on_press=lambda *a: self._lanzar_desde_estudio("abre ibis paint"))
+        card.add_widget(b_ibis)
+
+        b_analizar = BotonLiria("IRIS: ANALIZAR ÚLTIMA FOTO DE GALERÍA", bg=C_ESMERALDA, height=dp(42))
+        b_analizar.bind(on_press=lambda *a: self._lanzar_desde_estudio("iris analiza la ultima foto"))
+        card.add_widget(b_analizar)
+
+        cont.add_widget(card)
+        scroll.add_widget(cont)
+        self.cuerpo_dinamico.add_widget(scroll)
+
+    def _lanzar_desde_estudio(self, orden):
+        self.cambiar_vista("chat")
+        self._enviar_texto_rapido(orden)
+
+    def _construir_vista_memoria(self):
+        scroll = ScrollView(size_hint=(1, 1), bar_width=dp(2))
+        cont = BoxLayout(orientation="vertical", size_hint_y=None, spacing=dp(8), padding=[dp(4), dp(4)])
+        cont.bind(minimum_height=cont.setter("height"))
+
+        card_add = TarjetaLiria(orientation="vertical", bg=C_PANEL, borde=self.color_acento, padding=[dp(12), dp(10)], spacing=dp(8), size_hint_y=None)
+        card_add.bind(minimum_height=card_add.setter("height"))
+        card_add.add_widget(Label(text="[b][color=#00f0ff]MEMORIA AUTÓNOMA SQLITE DE LIRIA[/color][/b]", markup=True, size_hint_y=None, height=dp(24)))
+
+        inp_clv = crear_campo_texto("Concepto o dato clave (ej. Meta mensual)", altura=40)
+        inp_val = crear_campo_texto("Información que Liria debe recordar...", altura=40)
+        b_save = BotonLiria("GUARDAR EN MEMORIA PROFUNDA", bg=C_ESMERALDA, height=dp(40))
+
+        def _guardar_mem(*a):
+            if inp_clv.text.strip() and inp_val.text.strip() and "guardar_conocimiento" in globals():
+                guardar_conocimiento(inp_clv.text.strip(), inp_val.text.strip(), categoria="manual")
+                self.cambiar_vista("memoria")
+
+        b_save.bind(on_press=_guardar_mem)
+        card_add.add_widget(inp_clv)
+        card_add.add_widget(inp_val)
+        card_add.add_widget(b_save)
+        cont.add_widget(card_add)
+
+        items = listar_conocimientos(25) if "listar_conocimientos" in globals() else []
+        for it in items:
+            row = TarjetaLiria(orientation="horizontal", bg=C_TARJETA, padding=[dp(10), dp(6)], spacing=dp(6), size_hint_y=None, height=dp(46))
+            lbl = Label(text=f"[b]{it.get('clave', '')}:[/b] {it.get('valor', '')}", markup=True, font_size="11sp", halign="left")
+            lbl.bind(width=lambda inst, w: setattr(inst, "text_size", (w, None)))
+            b_del = BotonLiria("X", bg=C_ROJO, size_hint_x=None, width=dp(34), height=dp(34))
+            b_del.bind(on_press=lambda *a, kid=it.get("id"): (eliminar_conocimiento(kid), self.cambiar_vista("memoria")))
+            row.add_widget(lbl)
+            row.add_widget(b_del)
+            cont.add_widget(row)
+
+        scroll.add_widget(cont)
+        self.cuerpo_dinamico.add_widget(scroll)
+    def _construir_vista_sistema(self):
+        scroll = ScrollView(size_hint=(1, 1), bar_width=dp(2))
+        cont = BoxLayout(orientation="vertical", size_hint_y=None, spacing=dp(10), padding=[dp(4), dp(4)])
+        cont.bind(minimum_height=cont.setter("height"))
+
+        hw_txt = obtener_resumen_hardware() if "obtener_resumen_hardware" in globals() else "Hardware Android listo"
+        lic_txt = detalle_licencia_actual() if "detalle_licencia_actual" in globals() else "Modo Local"
+        if self.perfil_activo.get("creador"):
+            lic_txt = "LICENCIA ARQUITECTO CREADOR VIP (ILIMITADA)"
+
+        card_info = TarjetaLiria(orientation="vertical", bg=C_PANEL, borde=self.color_acento, padding=[dp(14), dp(12)], spacing=dp(6), size_hint_y=None)
+        card_info.bind(minimum_height=card_info.setter("height"))
+        card_info.add_widget(Label(text=f"[b][color={self.hex_acento}]ESTADO DEL SISTEMA AUTÓNOMO[/color][/b]", markup=True, size_hint_y=None, height=dp(24)))
+        card_info.add_widget(Label(text=f"[size=12sp]{hw_txt}\n{lic_txt}[/size]", markup=True, size_hint_y=None, height=dp(44)))
+        cont.add_widget(card_info)
+
+        card_tema = TarjetaLiria(orientation="vertical", bg=C_TARJETA, padding=[dp(14), dp(12)], spacing=dp(8), size_hint_y=None)
+        card_tema.bind(minimum_height=card_tema.setter("height"))
+        card_tema.add_widget(Label(text="[b]PERSONALIZAR COLOR DE CONCIENCIA[/b]", markup=True, size_hint_y=None, height=dp(22)))
+        grid_t = GridLayout(cols=2, spacing=dp(6), size_hint_y=None, height=dp(86))
+        for clv, info in TEMAS_DISPONIBLES.items():
+            bt = BotonLiria(info["nombre"], bg=info["acento"], height=dp(40), font_size="11sp")
+            bt.bind(on_press=lambda *a, c=clv: self._cambiar_tema_app(c))
+            grid_t.add_widget(bt)
+        card_tema.add_widget(grid_t)
+        cont.add_widget(card_tema)
+
+        b_resp = BotonLiria("CREAR RESPALDO DE CONCIENCIA Y MEMORIA", bg=C_ESMERALDA, height=dp(44))
+        b_resp.bind(on_press=lambda *a: self._ejecutar_respaldo_manual())
+        cont.add_widget(b_resp)
+
+        b_salir = BotonLiria("CERRAR SESIÓN / BLOQUEAR", bg=C_ROJO, height=dp(42))
+        b_salir.bind(on_press=lambda *a: self.mostrar_acceso())
+        cont.add_widget(b_salir)
+
+        scroll.add_widget(cont)
+        self.cuerpo_dinamico.add_widget(scroll)
+
+    def _cambiar_tema_app(self, clave):
+        info = guardar_tema_activo(clave)
+        self.clave_tema = clave
+        self.color_acento = info["acento"]
+        self.hex_acento = info["hex"]
+        self.iniciar_espacio_principal(self.perfil_activo)
+
+    def _ejecutar_respaldo_manual(self):
+        try:
+            if "crear_respaldo_liria" in globals():
+                ruta = crear_respaldo_liria()
+                self._lanzar_desde_estudio(f"Respaldo guardado en {ruta}")
+        except Exception as e:
+            registrar_error_silencioso("MAIN:respaldo", e)
+
+    def on_stop(self):
+        Clock.unschedule(self._reabrir_microfono_continuo)
+        if "detener_voz_android" in globals():
+            detener_voz_android()
 
 if __name__ == "__main__":
     LiriaApp().run()

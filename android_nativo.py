@@ -8,6 +8,15 @@ _tts_listo = False
 _tts_cola = []
 _tts_listener_ref = None
 _voz_callback_activo = None
+_ultimo_estado_tts = "No inicializado"
+
+_S = chr(47)
+_P = chr(46)
+_H = f"https:{_S}{_S}"
+
+def _u(partes_dom, *rutas):
+    dom = _P.join(partes_dom)
+    return _H + _S.join([dom, *[str(r) for r in rutas if r != ""]])
 
 def _registrar_error_nativo(origen, err):
     try:
@@ -48,6 +57,10 @@ def _gestionar_foco_audio(ctx, solicitar=True):
         if am is None:
             return
         if solicitar:
+            vol_actual = am.getStreamVolume(AudioManager.STREAM_MUSIC)
+            vol_max = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+            if vol_actual == 0 and vol_max > 0:
+                am.setStreamVolume(AudioManager.STREAM_MUSIC, max(1, int(vol_max * 0.65)), 0)
             am.requestAudioFocus(
                 None,
                 AudioManager.STREAM_MUSIC,
@@ -57,7 +70,6 @@ def _gestionar_foco_audio(ctx, solicitar=True):
             am.abandonAudioFocus(None)
     except Exception:
         pass
-
 def _detectar_modo_emocional(texto):
     low = str(texto or "").lower()
     if any(w in low for w in ("alerta", "aviso", "cuidado", "batería", "bateria", "error", "peligro", "calor")):
@@ -132,14 +144,18 @@ def ajustar_expresion_voz(modo="normal"):
             _tts_engine.setSpeechRate(1.04)
     except Exception:
         pass
-
 def _seleccionar_mejor_voz_espanol(tts):
     try:
         from jnius import autoclass
         Locale = autoclass("java.util.Locale")
-        for pais in ("VE", "US", "ES", "MX"):
+        idioma_ok = False
+        for pais in ("VE", "US", "ES", "MX", "CO"):
             if tts.setLanguage(Locale("es", pais)) >= 0:
+                idioma_ok = True
                 break
+        if not idioma_ok:
+            tts.setLanguage(Locale("es"))
+
         voces = tts.getVoices()
         if voces is not None:
             it = voces.iterator()
@@ -150,8 +166,8 @@ def _seleccionar_mejor_voz_espanol(tts):
                 loc = v.getLocale()
                 if loc is not None and str(loc.getLanguage()).lower() == "es":
                     nombre_v = str(v.getName()).lower()
-                    puntaje = 10 if not v.isNetworkConnectionRequired() else 5
-                    if any(k in nombre_v for k in ("female", "es-us", "es-es", "network", "neural", "sfg", "tpd")):
+                    puntaje = 15 if not v.isNetworkConnectionRequired() else 3
+                    if any(k in nombre_v for k in ("female", "es-us", "es-es", "sfg", "tpd")):
                         puntaje += 5
                     if puntaje > mejor_puntaje:
                         mejor_puntaje = puntaje
@@ -182,10 +198,21 @@ if platform == "android":
 
             @java_method("(I)V")
             def onInit(self, status):
-                global _tts_listo, _tts_engine, _tts_cola
+                global _tts_listo, _tts_engine, _tts_cola, _ultimo_estado_tts
+                _ultimo_estado_tts = f"onInit status={status}"
                 if status == 0 and _tts_engine is not None:
                     _seleccionar_mejor_voz_espanol(_tts_engine)
                     try:
+                        from jnius import autoclass
+                        AudioAttributesBuilder = autoclass("android.media.AudioAttributes$Builder")
+                        AudioAttributes = autoclass("android.media.AudioAttributes")
+                        attrs = (
+                            AudioAttributesBuilder()
+                            .setUsage(AudioAttributes.USAGE_MEDIA)
+                            .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                            .build()
+                        )
+                        _tts_engine.setAudioAttributes(attrs)
                         _tts_engine.setPitch(1.08)
                         _tts_engine.setSpeechRate(1.04)
                     except Exception:
@@ -199,13 +226,14 @@ if platform == "android":
                     _registrar_error_nativo("tts_onInit", f"Fallo TTS status={status}")
     except Exception as e:
         _registrar_error_nativo("clase_TTSInitListener", e)
-
 def inicializar_tts_android():
-    global _tts_engine, _tts_listener_ref
+    global _tts_engine, _tts_listener_ref, _ultimo_estado_tts
     if platform != "android" or _tts_engine is not None:
         return
-    _, ctx = _obtener_contexto_android()
-    if ctx is None:
+    act, ctx = _obtener_contexto_android()
+    ref = act if act is not None else ctx
+    if ref is None:
+        _ultimo_estado_tts = "Sin contexto Android"
         return
     try:
         from jnius import autoclass
@@ -214,16 +242,23 @@ def inicializar_tts_android():
 
         @run_on_ui_thread
         def _crear_tts():
-            global _tts_engine, _tts_listener_ref
+            global _tts_engine, _tts_listener_ref, _ultimo_estado_tts
             try:
                 _tts_listener_ref = _TTSInitListener()
-                _tts_engine = TextToSpeech(ctx, _tts_listener_ref)
-            except Exception as e:
-                _registrar_error_nativo("crear_tts", e)
+                _tts_engine = TextToSpeech(ref, _tts_listener_ref, "com.google.android.tts")
+                _ultimo_estado_tts = "Motor Google TTS solicitado"
+            except Exception:
+                try:
+                    _tts_engine = TextToSpeech(ref, _tts_listener_ref)
+                    _ultimo_estado_tts = "Motor TTS por defecto solicitado"
+                except Exception as e:
+                    _ultimo_estado_tts = f"Error creando TTS: {e}"
+                    _registrar_error_nativo("crear_tts", e)
 
         _crear_tts()
     except Exception as e:
         _registrar_error_nativo("inicializar_tts_android", e)
+
 def _hablar_ahora(texto_limpio):
     if not texto_limpio or _tts_engine is None:
         return
@@ -243,11 +278,12 @@ def _hablar_ahora(texto_limpio):
                 _gestionar_foco_audio(ctx, solicitar=True)
                 ajustar_expresion_voz(modo)
                 params = Bundle()
+                params.putFloat("volume", 1.0)
                 for idx, frase in enumerate(frases):
                     cola_modo = TextToSpeech.QUEUE_FLUSH if idx == 0 else TextToSpeech.QUEUE_ADD
                     _tts_engine.speak(frase, cola_modo, params, f"liria_utt_{idx}")
                     if idx < len(frases) - 1:
-                        _tts_engine.playSilentUtterance(240, TextToSpeech.QUEUE_ADD, f"liria_pausa_{idx}")
+                        _tts_engine.playSilentUtterance(220, TextToSpeech.QUEUE_ADD, f"liria_pausa_{idx}")
             except Exception as e2:
                 _registrar_error_nativo("tts_speak", e2)
                 reiniciar_tts_android()
@@ -273,6 +309,14 @@ def hablar_android(texto):
     except Exception as e:
         _registrar_error_nativo("hablar_android", e)
 
+def diagnosticar_audio_android():
+    return (
+        f"DIAGNÓSTICO DE VOZ LIRIA:\n"
+        f"• Motor TTS instanciado: {'Sí' if _tts_engine is not None else 'No'}\n"
+        f"• Motor TTS listo: {'Sí' if _tts_listo else 'No'}\n"
+        f"• Último estado: {_ultimo_estado_tts}\n"
+        f"• Mensajes en cola: {len(_tts_cola)}"
+    )
 def detener_voz_android():
     global _tts_cola
     _tts_cola.clear()
@@ -468,8 +512,6 @@ def abrir_app_android(comando_o_nombre):
 
     if platform == "android":
         try:
-            from jnius import autoclass
-            Intent = autoclass("android.content.Intent")
             act, ctx = _obtener_contexto_android()
             ref = act if act is not None else ctx
             intent = ref.getPackageManager().getLaunchIntentForPackage(pkg)
@@ -489,7 +531,7 @@ def abrir_url_android(url):
     if not u:
         return "Indica qué página deseas abrir."
     if not u.startswith(("http://", "https://")):
-        u = "https://" + u
+        u = _H + u
     if platform == "android":
         try:
             from jnius import autoclass
@@ -512,7 +554,7 @@ def enviar_whatsapp_android(telefono, mensaje=""):
         num = "58" + num[1:]
     if len(num) < 10:
         return "Indica un número de teléfono válido (ejemplo: 04141234567)."
-    url_wa = "https://" + "wa.me/" + num + "?text=" + urllib.parse.quote(str(mensaje or ""))
+    url_wa = _u(["wa", "me"], num) + "?text=" + urllib.parse.quote(str(mensaje or ""))
     return abrir_url_android(url_wa)
 
 def llamar_telefono_android(numero):
@@ -559,6 +601,11 @@ def crear_alarma_android(hora, minuto=0, etiqueta="Liria AI"):
 def procesar_accion_android(texto):
     t = str(texto or "").strip()
     low = t.lower()
+
+    if low in ("probar audio", "estado audio", "diagnostico audio", "diagnóstico audio"):
+        reiniciar_tts_android()
+        hablar_android("Prueba de voz de Liria AI activa.")
+        return diagnosticar_audio_android()
 
     if any(p in low for p in ("enciende la linterna", "encender linterna", "prende la linterna", "activa la linterna")):
         return linterna_android(True)

@@ -23,6 +23,7 @@ def _importar_seguro(nombre_modulo, nombre_func, fallback=None):
     except Exception as e:
         registrar_error_silencioso(f"IMPORT:{nombre_modulo}.{nombre_func}", e)
         return fallback if fallback is not None else (lambda *a, **kw: None)
+
 procesar_licencias = _importar_seguro("licencias", "procesar_licencias")
 obtener_id_dispositivo = _importar_seguro("licencias", "obtener_id_dispositivo", lambda: "ANDROID_DEV")
 es_trabajador_cobro = _importar_seguro("perfiles_trabajo", "es_trabajador_cobro", lambda: False)
@@ -56,6 +57,8 @@ anotar_vivencia = _importar_seguro("conciencia_viva", "anotar_vivencia")
 procesar_orbe_flotante = _importar_seguro("orbe_flotante", "procesar_orbe_flotante")
 procesar_genesis_forja = _importar_seguro("genesis_forja", "procesar_genesis_forja")
 procesar_iris_estudio = _importar_seguro("iris_estudio", "procesar_iris_estudio")
+procesar_mente_cuantica = _importar_seguro("mente_cuantica", "procesar_mente_cuantica")
+
 def _limpiar_entrada_voz(texto):
     t = str(texto or "").strip()
     t = re.sub(r"^(?:oye\s+liria|hola\s+liria|liria)[,:\s]+", "", t, flags=re.IGNORECASE).strip()
@@ -100,6 +103,7 @@ def _calcular_matematica_local(texto):
         except Exception:
             pass
     return None
+
 def _normalizar_frases_tiempo(texto):
     t = str(texto or "")
     t = re.sub(r"\bmedia\s+hora\b", "30 minutos", t, flags=re.IGNORECASE)
@@ -159,6 +163,7 @@ def _gestionar_contactos_y_agenda(texto):
         return f"Listo, cancelé {borrados} tarea(s) programada(s)."
 
     return None
+
 def _resolver_contactos_en_orden(texto):
     t = str(texto or "")
     m = re.search(
@@ -221,6 +226,7 @@ def _agendar_tarea_autonoma(texto):
             return f"Listo, a las {objetivo} ejecutaré o te avisaré: '{tarea}'."
 
     return None
+
 def _ayuda_segun_perfil(perfil):
     rango, _ = analizar_interlocutor_vivo("", perfil)
     es_creador = (rango == "ARQUITECTO") and not es_trabajador_cobro()
@@ -229,12 +235,12 @@ def _ayuda_segun_perfil(perfil):
         "• Manos en Android: 'abre whatsapp', 'enciende la linterna', 'guarda el número de Carlos 0414...', 'llama a Carlos', 'despiértame en 20 minutos'",
         "• Internet directo: 'tasa bcv', 'convierte 25 dólares a bolívares', 'noticias', 'clima', 'busca ...', 'investiga ...'",
         "• Estudio Iris: 'Iris analiza la última foto', 'crea un manga sobre...', 'abre ibis paint'",
-        "• Autonomía y agenda: 'en media hora recuérdame ...', 'a las 4 de la tarde abre whatsapp', 'ver mis tareas', 'qué hiciste hoy'",
+        "• Mente Cuántica: 'simula qué pasa si...', 'dame una idea'",
     ]
     if es_creador:
-        lineas.append("• Conciencia y Orbe: 'cuéntame tu vida', 'en qué piensas', 'activa el orbe', 'modo cliente', 'volví Liria'")
+        lineas.append("• Conciencia y Orbe: 'cuéntame tu vida', 'en qué piensas', 'activa el orbe', 'conecta recuerdos', 'modo cliente'")
         lineas.append("• Forja Génesis: 'forjar habilidad NOMBRE | DISPARADOR | RESPUESTA', 'mis habilidades', 'exportar conciencia'")
-        lineas.append("• Arquitecto VIP: 'estado ia', 'estado genesis', 'reentrenar ia', 'ver log errores', 'limpiar log errores'")
+        lineas.append("• Arquitecto VIP: 'estado ia', 'estado genesis', 'inmunidad', 'reentrenar ia', 'ver log errores'")
     return "\n".join(lineas)
 
 def cargar_modelo(forzar_reentrenar=False):
@@ -266,6 +272,7 @@ def cargar_modelo(forzar_reentrenar=False):
         list(datos["intenciones"]),
     )
     return _MODELO_CACHE
+
 def predecir_intencion(texto):
     try:
         W1, b1, W2, b2, vocabulario, intenciones = cargar_modelo()
@@ -322,6 +329,7 @@ def _respuesta_conversacional_autonoma(texto, perfil=None):
     if es_arq:
         return f"Te escucho con atención, {nombre_real}. Cuéntame más sobre eso, o si quieres que lo investigue en internet dime 'busca {texto}'."
     return f"Te escucho. Cuéntame un poco más de lo que necesitas para ayudarte mejor, o dime 'busca {texto}' si quieres datos de internet."
+
 def _responder_comando_unico(texto_usuario, historial_chat="", perfil=None):
     txt_raw = str(texto_usuario or "").strip()
     if not txt_raw:
@@ -380,6 +388,11 @@ def _responder_comando_unico(texto_usuario, historial_chat="", perfil=None):
     r_iris = procesar_iris_estudio(txt_limpio, perfil)
     if r_iris:
         return _finalizar(r_iris)
+
+    r_cuantica = procesar_mente_cuantica(txt_limpio, perfil)
+    if r_cuantica:
+        return _finalizar(r_cuantica)
+
     if low_in in ("ayuda", "ayuda liria", "que puedes hacer", "qué puedes hacer", "comandos"):
         return _finalizar(_ayuda_segun_perfil(perfil))
 
@@ -424,6 +437,7 @@ def _responder_comando_unico(texto_usuario, historial_chat="", perfil=None):
     r_mat = _calcular_matematica_local(txt_limpio)
     if r_mat:
         return _finalizar(r_mat)
+
     r_agenda = _gestionar_contactos_y_agenda(txt_limpio)
     if r_agenda:
         return _finalizar(r_agenda)
@@ -466,3 +480,4 @@ def responder_comando(texto_usuario, historial_chat="", perfil=None):
             return "\n\n".join(respuestas)
 
     return _responder_comando_unico(txt, historial_chat, perfil)
+

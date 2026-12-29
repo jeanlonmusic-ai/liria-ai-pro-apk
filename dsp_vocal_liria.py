@@ -1,12 +1,16 @@
+import os
 import re
+import time
+import wave
 import threading
 import numpy as np
 from kivy.utils import platform
-from rutas_sistema import registrar_error_silencioso
+from rutas_sistema import registrar_error_silencioso, ruta_datos
 
 _SAMPLE_RATE = 22050
 _LOCK_AUDIO = threading.Lock()
 _MODO_FONADOR_FORZADO = False
+_PLAYER_ACTIVO = None
 
 # Tabla fonética del español: (F1, F2, F3, F4, sonoridad, ruido_fricativo, duracion_seg)
 _FONEMAS_ES = {
@@ -78,7 +82,6 @@ def _resonador_formante(senal, freq, ancho_banda, sr=_SAMPLE_RATE):
     a2 = r * r
     ganancia = (1.0 - r) * np.sin(theta)
 
-    # Filtro IIR de segundo orden implementado por bloques cortos para máxima velocidad en Android
     n = len(senal)
     salida = np.zeros(n, dtype=np.float32)
     y1 = 0.0
@@ -109,13 +112,11 @@ def sintetizar_aparato_fonador(texto, f0_base=215.0, velocidad=1.0):
 
         t = np.linspace(0.0, dur, n, endpoint=False, dtype=np.float32)
         progreso = idx / float(total_pasos)
-        # Entonación natural femenina con ligero descenso al final de la frase
         f0 = f0_base * (1.04 - 0.14 * (progreso ** 1.4))
         vibrato = 1.0 + 0.008 * np.sin(2.0 * np.pi * 5.5 * t)
         fase = np.cumsum((f0 * vibrato) / sr)
         ciclo = fase - np.floor(fase)
 
-        # Pulso glotal suave (cuerdas vocales)
         glotis = np.where(ciclo < 0.42, np.sin(np.pi * (ciclo / 0.42)) ** 1.6, -0.18 * np.sin(np.pi * ((ciclo - 0.42) / 0.58)))
         aire_ruido = np.random.normal(0.0, 1.0, size=n).astype(np.float32)
 
@@ -124,14 +125,12 @@ def sintetizar_aparato_fonador(texto, f0_base=215.0, velocidad=1.0):
             segmentos.append(np.zeros(n, dtype=np.float32))
             continue
 
-        # Tracto vocal: resonadores de formantes en paralelo ponderados
         r1 = _resonador_formante(excitacion, f1, 85.0, sr) * 1.00
         r2 = _resonador_formante(excitacion, f2, 115.0, sr) * 0.68
         r3 = _resonador_formante(excitacion, f3, 150.0, sr) * 0.35
         r4 = _resonador_formante(excitacion, f4, 210.0, sr) * 0.18
 
         onda = r1 + r2 + r3 + r4
-        # Envolvente de respiración por fonema para evitar clics entre sílabas
         fade = min(n // 4, int(sr * 0.012))
         if fade > 1:
             env = np.ones(n, dtype=np.float32)
@@ -147,48 +146,48 @@ def sintetizar_aparato_fonador(texto, f0_base=215.0, velocidad=1.0):
     voz_completa = np.concatenate(segmentos)
     pico = float(np.max(np.abs(voz_completa)))
     if pico > 1e-6:
-        voz_completa = (voz_completa / pico) * 0.78
+        voz_completa = (voz_completa / pico) * 0.85
 
     pcm16 = np.clip(voz_completa * 32767.0, -32768, 32767).astype(np.int16)
     return pcm16.tobytes()
 
 def _reproducir_pcm_android(bytes_pcm):
+    global _PLAYER_ACTIVO
     if platform != "android" or not bytes_pcm:
         return
     with _LOCK_AUDIO:
-        track = None
+        ruta_wav = ruta_datos("liria_fonador_tmp.wav")
         try:
+            with wave.open(ruta_wav, "wb") as wf:
+                wf.setnchannels(1)
+                wf.setsampwidth(2)
+                wf.setframerate(_SAMPLE_RATE)
+                wf.writeframes(bytes_pcm)
+
             from jnius import autoclass
-            AudioTrack = autoclass("android.media.AudioTrack")
+            MediaPlayer = autoclass("android.media.MediaPlayer")
             AudioManager = autoclass("android.media.AudioManager")
-            AudioFormat = autoclass("android.media.AudioFormat")
 
-            canal = AudioFormat.CHANNEL_OUT_MONO
-            codif = AudioFormat.ENCODING_PCM_16BIT
-            min_buf = AudioTrack.getMinBufferSize(_SAMPLE_RATE, canal, codif)
-            buf_size = max(int(min_buf), len(bytes_pcm))
-
-            track = AudioTrack(
-                AudioManager.STREAM_MUSIC,
-                _SAMPLE_RATE,
-                canal,
-                codif,
-                buf_size,
-                AudioTrack.MODE_STATIC,
-            )
-            track.write(bytes_pcm, 0, len(bytes_pcm))
-            track.play()
-            dur_seg = len(bytes_pcm) / (2.0 * _SAMPLE_RATE)
-            threading.Event().wait(dur_seg + 0.04)
-        except Exception as e:
-            registrar_error_silencioso("dsp_audiotrack_fonador", e)
-        finally:
-            if track is not None:
+            if _PLAYER_ACTIVO is not None:
                 try:
-                    track.stop()
-                    track.release()
+                    _PLAYER_ACTIVO.stop()
+                    _PLAYER_ACTIVO.release()
                 except Exception:
                     pass
+                _PLAYER_ACTIVO = None
+
+            mp = MediaPlayer()
+            mp.setAudioStreamType(AudioManager.STREAM_MUSIC)
+            mp.setDataSource(os.path.abspath(ruta_wav))
+            mp.prepare()
+            mp.setVolume(1.0, 1.0)
+            mp.start()
+            _PLAYER_ACTIVO = mp
+
+            dur_seg = len(bytes_pcm) / (2.0 * _SAMPLE_RATE)
+            time.sleep(dur_seg + 0.15)
+        except Exception as e:
+            registrar_error_silencioso("dsp_mediaplayer_fonador", e)
 def hablar_con_aparato_fonador(texto, es_creador=False, asincrono=True):
     f0 = 212.0 if es_creador else 224.0
     def _tarea():

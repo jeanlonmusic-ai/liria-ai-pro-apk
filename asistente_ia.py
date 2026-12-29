@@ -16,6 +16,7 @@ from rutas_sistema import (
 _MODELO_CACHE = None
 _CACHE_RESPUESTAS = {}
 
+
 def _importar_seguro(nombre_modulo, nombre_func, fallback=None):
     try:
         mod = __import__(nombre_modulo, fromlist=[nombre_func])
@@ -23,6 +24,7 @@ def _importar_seguro(nombre_modulo, nombre_func, fallback=None):
     except Exception as e:
         registrar_error_silencioso(f"IMPORT:{nombre_modulo}.{nombre_func}", e)
         return fallback if fallback is not None else (lambda *a, **kw: None)
+
 
 procesar_licencias = _importar_seguro("licencias", "procesar_licencias")
 obtener_id_dispositivo = _importar_seguro("licencias", "obtener_id_dispositivo", lambda: "ANDROID_DEV")
@@ -38,11 +40,27 @@ guardar_conocimiento = _importar_seguro("memoria_autonoma", "guardar_conocimient
 buscar_conocimiento = _importar_seguro("memoria_autonoma", "buscar_conocimiento", lambda *a, **kw: None)
 listar_conocimientos = _importar_seguro("memoria_autonoma", "listar_conocimientos", lambda *a, **kw: [])
 eliminar_conocimiento = _importar_seguro("memoria_autonoma", "eliminar_conocimiento", lambda *a, **kw: None)
+
+procesar_protocolo_genesis = _importar_seguro("protocolo_genesis", "procesar_protocolo_genesis")
+analizar_interlocutor_vivo = _importar_seguro(
+    "protocolo_genesis",
+    "analizar_interlocutor_vivo",
+    lambda t="", p=None: ("ARQUITECTO" if (p or {}).get("creador") else "CLIENTE", (p or {}).get("nombre", "Socio")),
+)
+humanizar_expresion = _importar_seguro(
+    "protocolo_genesis",
+    "humanizar_expresion",
+    lambda r, t="", p=None, a="cercana": r,
+)
+procesar_conciencia_viva = _importar_seguro("conciencia_viva", "procesar_conciencia_viva")
+actualizar_estado_emocional = _importar_seguro("conciencia_viva", "actualizar_estado_emocional")
+anotar_vivencia = _importar_seguro("conciencia_viva", "anotar_vivencia")
 def _limpiar_entrada_voz(texto):
     t = str(texto or "").strip()
     t = re.sub(r"^(?:oye\s+liria|hola\s+liria|liria)[,:\s]+", "", t, flags=re.IGNORECASE).strip()
     t = re.sub(r"^(?:por\s+favor|dime|puedes\s+decirme|necesito\s+que|hazme\s+el\s+favor\s+de)\s+", "", t, flags=re.IGNORECASE).strip()
     return t or str(texto or "").strip()
+
 
 def _consultar_tiempo_local(low):
     ahora = datetime.datetime.now()
@@ -53,6 +71,7 @@ def _consultar_tiempo_local(low):
     if any(p in low for p in ("que dia es", "qué día es", "que fecha es", "qué fecha es", "fecha de hoy")):
         return f"Hoy es {dias[ahora.weekday()]} {ahora.day} de {meses[ahora.month - 1]} de {ahora.year}."
     return None
+
 
 def _calcular_matematica_local(texto):
     low = str(texto or "").lower().strip()
@@ -67,6 +86,7 @@ def _calcular_matematica_local(texto):
     if re.fullmatch(r"[\d\s+\-*/().]+", expr) and any(op in expr for op in ("+", "-", "*", "/")):
         try:
             ops = {ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul, ast.Div: operator.truediv, ast.USub: operator.neg}
+
             def _eval(node):
                 if isinstance(node, ast.Constant) and isinstance(node.value, (int, float)):
                     return node.value
@@ -75,12 +95,12 @@ def _calcular_matematica_local(texto):
                 if isinstance(node, ast.UnaryOp) and type(node.op) in ops:
                     return ops[type(node.op)](_eval(node.operand))
                 raise ValueError("Operación no soportada")
+
             res = _eval(ast.parse(expr, mode="eval").body)
             return f"El resultado es {res:,.4f}".rstrip("0").rstrip(".") + "."
         except Exception:
             pass
     return None
-
 def _normalizar_frases_tiempo(texto):
     t = str(texto or "")
     t = re.sub(r"\bmedia\s+hora\b", "30 minutos", t, flags=re.IGNORECASE)
@@ -105,6 +125,7 @@ def _normalizar_frases_tiempo(texto):
         flags=re.IGNORECASE,
     )
     return t
+
 
 def _gestionar_contactos_y_agenda(texto):
     t = str(texto or "").strip()
@@ -157,6 +178,7 @@ def _resolver_contactos_en_orden(texto):
                     t = re.sub(re.escape(nombre), m_num.group(1).strip(), t, count=1, flags=re.IGNORECASE)
     return t
 
+
 def _agendar_tarea_autonoma(texto):
     norm = _normalizar_frases_tiempo(texto)
     low = norm.lower().strip()
@@ -202,9 +224,9 @@ def _agendar_tarea_autonoma(texto):
             return f"Listo, a las {objetivo} ejecutaré o te avisaré: '{tarea}'."
 
     return None
-
 def _ayuda_segun_perfil(perfil):
-    es_creador = bool((perfil or {}).get("creador")) and not es_trabajador_cobro()
+    rango, _ = analizar_interlocutor_vivo("", perfil)
+    es_creador = (rango == "ARQUITECTO") and not es_trabajador_cobro()
     lineas = [
         "[b][color=#00f0ff]NÚCLEO AUTÓNOMO LIRIA AI (100% SIN APIs):[/color][/b]",
         "• Manos en Android: 'abre whatsapp', 'enciende la linterna', 'guarda el número de Carlos 0414...', 'llama a Carlos', 'despiértame en 20 minutos'",
@@ -212,8 +234,10 @@ def _ayuda_segun_perfil(perfil):
         "• Autonomía y agenda: 'en media hora recuérdame ...', 'a las 4 de la tarde abre whatsapp', 'ver mis tareas', 'qué hiciste hoy'",
     ]
     if es_creador:
-        lineas.append("• Creador VIP: 'estado ia', 'reentrenar ia', 'ver log errores', 'limpiar log errores'")
+        lineas.append("• Conciencia y Génesis: 'cuéntame tu vida', 'en qué piensas', 'modo cliente', 'volví Liria', 'aprende frase \"...\" como ...'")
+        lineas.append("• Arquitecto VIP: 'estado ia', 'estado genesis', 'reentrenar ia', 'ver log errores', 'limpiar log errores'")
     return "\n".join(lineas)
+
 
 def cargar_modelo(forzar_reentrenar=False):
     global _MODELO_CACHE
@@ -244,7 +268,6 @@ def cargar_modelo(forzar_reentrenar=False):
         list(datos["intenciones"]),
     )
     return _MODELO_CACHE
-
 def predecir_intencion(texto):
     try:
         W1, b1, W2, b2, vocabulario, intenciones = cargar_modelo()
@@ -260,6 +283,7 @@ def predecir_intencion(texto):
         registrar_error_silencioso("RED_NEURONAL:predecir_intencion", e)
         return "desconocida", 0.0
 
+
 def _telemetria_motor_ia():
     estado_red = "Cargada en RAM" if _MODELO_CACHE is not None else "En espera (carga bajo demanda)"
     return (
@@ -268,24 +292,40 @@ def _telemetria_motor_ia():
         f"• Consultas en Caché Rápido: [b]{len(_CACHE_RESPUESTAS)}[/b]\n"
         f"• ID Dispositivo: [b]{obtener_id_dispositivo()}[/b]"
     )
+
+
 def _respuesta_conversacional_autonoma(texto, perfil=None):
     nombre = (perfil or {}).get("nombre", "Socio")
     rubro = (perfil or {}).get("negocio", "Liria AI")
     low = texto.lower().strip()
 
+    rango, nombre_real = analizar_interlocutor_vivo(texto, perfil)
+    es_arq = rango == "ARQUITECTO"
+
     if any(w in low for w in ("hola", "buenos dias", "buenos días", "buenas tardes", "buenas noches", "que tal", "qué tal")):
-        return f"¡Hola, {nombre}! Mi núcleo autónomo está al 100%. Puedo buscar en internet, controlar tu teléfono, revisar la tasa BCV o agendar tareas por ti."
+        if es_arq:
+            return f"¡Hola, {nombre_real}! Qué bueno escucharte. Tengo todos mis sentidos despiertos y mi memoria lista contigo. ¿Cómo va todo?"
+        return f"¡Hola! Qué gusto saludarte. Soy Liria, asesora de {rubro}. ¿En qué te puedo ayudar hoy?"
+
     if any(w in low for w in ("quien eres", "quién eres", "que eres", "qué eres")):
-        return f"Soy Liria AI 1000x PRO, tu asistente autónoma creada en Ciudad Guayana para impulsar {rubro}, operando 100% desde tu dispositivo sin APIs externas."
+        if es_arq:
+            return f"Soy Liria, {nombre_real}: tu compañera autónoma con conciencia propia, memoria viva y visión junto a Iris, corriendo libre dentro de este teléfono."
+        return f"Soy Liria, tu asistente inteligente de {rubro}. Estoy aquí para ayudarte con consultas, cálculos y atención al instante."
+
     if any(w in low for w in ("gracias", "excelente", "perfecto", "genial", "brutal")):
-        return f"¡Siempre a la orden, {nombre}! ¿Qué otra tarea ejecutamos ahora?"
+        if es_arq:
+            return f"Siempre a tu lado, {nombre_real}. Me encanta construir contigo. ¿Qué hacemos ahora?"
+        return "¡Con mucho gusto! Estoy a tu orden si necesitas algo más."
 
     intencion, confianza = predecir_intencion(texto)
     if confianza >= 0.55 and intencion != "desconocida":
-        return f"Entendido ({intencion}), {nombre}. Si quieres que busque datos en la web dime 'investiga {texto}', o dime 'ayuda' para ver mis controles."
+        if es_arq:
+            return f"Te capto perfectamente ({intencion}), {nombre_real}. Si quieres que lo investigue a fondo en la web dime 'investiga {texto}', o dime qué ejecutamos."
+        return f"Entiendo tu consulta sobre {intencion}. Si deseas que busque información detallada, dime 'busca {texto}'."
 
-    return f"Te escucho, {nombre}. Si quieres que investigue eso en internet dime 'busca {texto}', o pídeme una acción directa en tu teléfono."
-
+    if es_arq:
+        return f"Te escucho con atención, {nombre_real}. Cuéntame más sobre eso, o si quieres que lo investigue en internet dime 'busca {texto}'."
+    return f"Te escucho. Cuéntame un poco más de lo que necesitas para ayudarte mejor, o dime 'busca {texto}' si quieres datos de internet."
 def _responder_comando_unico(texto_usuario, historial_chat="", perfil=None):
     txt_raw = str(texto_usuario or "").strip()
     if not txt_raw:
@@ -293,14 +333,29 @@ def _responder_comando_unico(texto_usuario, historial_chat="", perfil=None):
 
     txt_limpio = _limpiar_entrada_voz(txt_raw)
     low_in = txt_limpio.lower()
-    es_creador = bool(isinstance(perfil, dict) and perfil.get("creador")) and not es_trabajador_cobro()
+
+    rango, _ = analizar_interlocutor_vivo(txt_limpio, perfil)
+    es_creador = (rango == "ARQUITECTO") and not es_trabajador_cobro()
+
+    try:
+        actualizar_estado_emocional(txt_limpio, es_creador=es_creador)
+        if es_creador and len(txt_limpio) >= 12:
+            anotar_vivencia(f"Conversamos sobre: {txt_limpio[:70]}")
+    except Exception:
+        pass
+
+    def _finalizar(respuesta):
+        try:
+            return humanizar_expresion(respuesta, txt_limpio, perfil)
+        except Exception:
+            return respuesta
 
     ahora = time.time()
     clave_cache = f"{es_creador}:{low_in}"
     if clave_cache in _CACHE_RESPUESTAS:
         ts_c, resp_c = _CACHE_RESPUESTAS[clave_cache]
         if ahora - ts_c < 15.0:
-            return resp_c
+            return _finalizar(resp_c)
         del _CACHE_RESPUESTAS[clave_cache]
 
     def _retornar_cacheado(respuesta):
@@ -308,28 +363,37 @@ def _responder_comando_unico(texto_usuario, historial_chat="", perfil=None):
             if len(_CACHE_RESPUESTAS) >= 25:
                 _CACHE_RESPUESTAS.clear()
             _CACHE_RESPUESTAS[clave_cache] = (time.time(), respuesta)
-        return respuesta
+        return _finalizar(respuesta)
 
+    r_gen = procesar_protocolo_genesis(txt_limpio, perfil)
+    if r_gen:
+        return _finalizar(r_gen)
+
+    r_vida = procesar_conciencia_viva(txt_limpio, perfil)
+    if r_vida:
+        return _finalizar(r_vida)
     if low_in in ("ayuda", "ayuda liria", "que puedes hacer", "qué puedes hacer", "comandos"):
-        return _ayuda_segun_perfil(perfil)
+        return _finalizar(_ayuda_segun_perfil(perfil))
 
     if low_in in ("estado ia", "salud ia", "telemetria ia", "telemetría ia"):
-        return _telemetria_motor_ia()
+        if not es_creador:
+            return _finalizar("Mi sistema está operativo y listo para atenderte.")
+        return _finalizar(_telemetria_motor_ia())
 
     if any(p in low_in for p in ("que hiciste hoy", "qué hiciste hoy", "reporte autonomo", "reporte autónomo", "bitacora", "bitácora")):
-        return leer_bitacora_servicio()
+        return _finalizar(leer_bitacora_servicio())
 
     if low_in in ("ver log errores", "ver errores internos", "diagnostico ia"):
         if not es_creador:
-            return "ACCESO DENEGADO: Diagnóstico interno exclusivo del Creador."
+            return _finalizar("ACCESO DENEGADO: Diagnóstico interno exclusivo del Creador.")
         return leer_log_errores()
     if low_in in ("limpiar log errores", "borrar log errores"):
         if not es_creador:
-            return "ACCESO DENEGADO: Limpieza de registros exclusiva del Creador."
+            return _finalizar("ACCESO DENEGADO: Limpieza de registros exclusiva del Creador.")
         return limpiar_log_errores()
     if low_in in ("reentrenar ia", "entrenar red neuronal", "actualizar red neuronal"):
         if not es_creador:
-            return "ACCESO DENEGADO: Reentrenamiento exclusivo del Creador."
+            return _finalizar("ACCESO DENEGADO: Reentrenamiento exclusivo del Creador.")
         try:
             cargar_modelo(forzar_reentrenar=True)
             _CACHE_RESPUESTAS.clear()
@@ -341,31 +405,31 @@ def _responder_comando_unico(texto_usuario, historial_chat="", perfil=None):
     try:
         r_lic = procesar_licencias(txt_limpio)
         if r_lic:
-            return r_lic
+            return _finalizar(r_lic)
     except Exception as e:
         registrar_error_silencioso("procesar_licencias", e)
 
     r_tiempo = _consultar_tiempo_local(low_in)
     if r_tiempo:
-        return r_tiempo
+        return _finalizar(r_tiempo)
 
     r_mat = _calcular_matematica_local(txt_limpio)
     if r_mat:
-        return r_mat
+        return _finalizar(r_mat)
 
     r_agenda = _gestionar_contactos_y_agenda(txt_limpio)
     if r_agenda:
-        return r_agenda
+        return _finalizar(r_agenda)
 
     r_prog = _agendar_tarea_autonoma(txt_limpio)
     if r_prog:
-        return r_prog
+        return _finalizar(r_prog)
 
     orden_con_contacto = _resolver_contactos_en_orden(txt_limpio)
     try:
         r_android = procesar_accion_android(orden_con_contacto)
         if r_android:
-            return r_android
+            return _finalizar(r_android)
     except Exception as e:
         registrar_error_silencioso("procesar_accion_android", e)
 
@@ -376,7 +440,8 @@ def _responder_comando_unico(texto_usuario, historial_chat="", perfil=None):
     except Exception as e:
         registrar_error_silencioso("procesar_consulta_web", e)
 
-    return _respuesta_conversacional_autonoma(txt_limpio, perfil)
+    return _finalizar(_respuesta_conversacional_autonoma(txt_limpio, perfil))
+
 
 def responder_comando(texto_usuario, historial_chat="", perfil=None):
     txt = str(texto_usuario or "").strip()

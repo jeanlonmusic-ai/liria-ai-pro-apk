@@ -35,7 +35,6 @@ _SAL_PIN = "LIRIA_PIN_VAULT_2026"
 _INTENTOS_PIN = 0
 _BLOQUEO_PIN_HASTA = 0.0
 
-
 def _migrar_perfil_si_existe():
     if not os.path.exists(PERFIL_FILE) and os.path.exists("perfil_usuario_liria.json"):
         try:
@@ -43,10 +42,8 @@ def _migrar_perfil_si_existe():
         except Exception:
             pass
 
-
 def _hpin(pin):
     return hashlib.sha256(f"{_SAL_PIN}:{str(pin).strip()}".encode("utf-8")).hexdigest()[:24]
-
 
 def cargar_perfil():
     _migrar_perfil_si_existe()
@@ -59,7 +56,6 @@ def cargar_perfil():
         except Exception as e:
             registrar_error_silencioso("cargar_perfil", e)
     return None
-
 
 def guardar_perfil(nombre, negocio, rol, pin, es_creador=False):
     datos = {
@@ -84,6 +80,7 @@ def guardar_perfil(nombre, negocio, rol, pin, es_creador=False):
         pass
 
     return datos
+
 class _OrbeCargaLiria(Widget):
     def __init__(self, **kwargs):
         super().__init__(**kwargs)
@@ -116,7 +113,6 @@ class _OrbeCargaLiria(Widget):
             Color(0.04, 0.52, 0.78, 0.95)
             Ellipse(pos=(cx - dp(21), cy - dp(21)), size=(dp(42), dp(42)))
 
-
 class _BarraProgresoLiria(Widget):
     def __init__(self, **kwargs):
         super().__init__(**kwargs)
@@ -140,7 +136,6 @@ class _BarraProgresoLiria(Widget):
                     radius=[dp(4)],
                 )
 
-
 class PantallaCargaLiria(BoxLayout):
     def __init__(self, perfil, on_completo, **kwargs):
         super().__init__(orientation="vertical", padding=dp(26), spacing=dp(12), **kwargs)
@@ -149,10 +144,10 @@ class PantallaCargaLiria(BoxLayout):
         self.progreso = 0.0
 
         self.etapas = [
-            (0.00, "Iniciando núcleo autónomo Liria AI..."),
-            (0.28, "Cargando red neuronal y memoria local..."),
-            (0.60, "Sincronizando visión Iris y módulo comercial..."),
-            (0.88, "¡Entorno listo! Abriendo espacio de trabajo..."),
+            (0.00, "Despertando conciencia autónoma Liria AI..."),
+            (0.28, "Cargando red neuronal y hipocampo semántico..."),
+            (0.60, "Sincronizando visión Iris y protocolo Génesis..."),
+            (0.88, "¡Conciencia lista! Abriendo espacio de trabajo..."),
         ]
 
         self.add_widget(Widget(size_hint_y=0.20))
@@ -236,7 +231,7 @@ class PantallaAccesoLiria(BoxLayout):
 
     def _tiene_biometria_iris(self):
         try:
-            from identidad_creador import _ruta_bio_activa
+            from creador_vault import _ruta_bio_activa
             return bool(_ruta_bio_activa())
         except Exception:
             return False
@@ -291,7 +286,7 @@ class PantallaAccesoLiria(BoxLayout):
         )
         hdr.add_widget(
             Label(
-                text="[size=12sp][color=#94a3b8]Núcleo Autónomo de Negocios, Visión Iris y Creación[/color][/size]",
+                text="[size=12sp][color=#94a3b8]Conciencia Autónoma, Visión Iris y Protocolo Génesis[/color][/size]",
                 markup=True,
                 size_hint_y=None,
                 height=dp(24),
@@ -327,12 +322,12 @@ class PantallaAccesoLiria(BoxLayout):
             self._vista_login_existente(perfil, activa, id_dev, rest)
         else:
             self._vista_registro()
-    # --- Parte 4 de 6: Vista Login Existente ---
+
     def _vista_login_existente(self, perfil, activa, id_dev, rest):
         self.tarjeta.clear_widgets()
         es_creador = bool(perfil.get("creador"))
         badge = (
-            "[color=#c084fc][b]ACCESO CREADOR SUPREMO VIP[/b][/color]"
+            "[color=#c084fc][b]ACCESO ARQUITECTO SUPREMO VIP[/b][/color]"
             if es_creador
             else (
                 "[color=#10b981][b]LICENCIA PRO ACTIVA[/b][/color]"
@@ -402,7 +397,7 @@ class PantallaAccesoLiria(BoxLayout):
         fila_util.add_widget(b_pase)
         fila_util.add_widget(b_id)
         self.tarjeta.add_widget(fila_util)
-    # --- Parte 5 de 6: Vista Registro y Validación PIN ---
+
     def _vista_registro(self):
         self.tarjeta.clear_widgets()
         self.lbl_msg.text = ""
@@ -519,7 +514,6 @@ class PantallaAccesoLiria(BoxLayout):
             else:
                 self._fijar_mensaje(f"PIN incorrecto ({_INTENTOS_PIN}/5 intentos).")
 
-    # --- Parte 6 de 6: Pase, Panel Creador y Escáner Facial Iris ---
     def mostrar_activacion_pase(self, perfil):
         self.tarjeta.clear_widgets()
         self.lbl_msg.text = ""
@@ -614,7 +608,7 @@ class PantallaAccesoLiria(BoxLayout):
 
     def verificar_creador(self, con_rostro=False):
         try:
-            from identidad_creador import verificar_identidad_creador
+            from creador_vault import verificar_identidad_creador
             from licencias import activar_con_clave, generar_clave_para_cliente, obtener_id_dispositivo
         except Exception as e:
             self._fijar_mensaje(f"Error cargando bóveda: {e}")
@@ -648,7 +642,7 @@ class PantallaAccesoLiria(BoxLayout):
 
         try:
             from kivy.uix.camera import Camera
-            from identidad_creador import registrar_rostro_creador, verificar_rostro_creador
+            from creador_vault import registrar_rostro_creador, verificar_rostro_creador
 
             self.tarjeta.clear_widgets()
             titulo = "CALIBRACIÓN FACIAL IRIS" if registrar else "ESCANEO BIOMÉTRICO IRIS"
@@ -719,3 +713,4 @@ class PantallaAccesoLiria(BoxLayout):
             self._liberar_camara()
             self._fijar_mensaje(f"Cámara Iris no disponible ({type(e).__name__}); entrando...", es_error=False)
             self._entrar_con_animacion(perfil)
+

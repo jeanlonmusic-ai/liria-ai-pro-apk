@@ -41,6 +41,7 @@ def _generar_onda_pcm(tipo="pulso_neuronal", es_creador=False):
     pcm16 = np.clip(onda * 32767.0, -32768, 32767).astype(np.int16)
     return pcm16.tobytes()
 
+
 def _reproducir_pcm_android(bytes_pcm):
     if platform != "android" or not bytes_pcm:
         return
@@ -90,6 +91,7 @@ def emitir_gesto_vocal(tipo="pulso_neuronal", es_creador=False, asincrono=True):
     else:
         _tarea()
 
+
 def calcular_prosodia_vocal(texto, es_creador=False):
     t = str(texto or "").lower()
     if any(p in t for p in ("alerta", "denegado", "intruso", "bloqueo", "peligro", "batería", "bateria", "calor")):
@@ -105,23 +107,36 @@ def calcular_prosodia_vocal(texto, es_creador=False):
     return 1.05, 0.99, "respiracion"
 
 
-def hablar_con_cuerdas_vocales(texto, es_creador=False, con_gesto=True):
+def _aplicar_prosodia_ui(pitch, rate):
+    if platform != "android":
+        return
+    try:
+        import android_nativo
+        from android.runnable import run_on_ui_thread
+
+        @run_on_ui_thread
+        def _ajustar():
+            tts = getattr(android_nativo, "_tts_engine", None)
+            if tts is not None and getattr(android_nativo, "_tts_listo", False):
+                try:
+                    tts.setPitch(float(pitch))
+                    tts.setSpeechRate(float(rate))
+                except Exception:
+                    pass
+
+        _ajustar()
+    except Exception:
+        pass
+
+
+def hablar_con_cuerdas_vocales(texto, es_creador=False, con_gesto=False):
     msg = str(texto or "").strip()
     if not msg:
         return
-    pitch, rate, gesto = calcular_prosodia_vocal(msg, es_creador=es_creador)
-    if con_gesto and len(msg) > 24:
-        emitir_gesto_vocal(tipo=gesto, es_creador=es_creador, asincrono=True)
-
+    pitch, rate, _ = calcular_prosodia_vocal(msg, es_creador=es_creador)
     try:
         import android_nativo
-        tts = getattr(android_nativo, "_tts_engine", None)
-        if tts is not None and platform == "android":
-            try:
-                tts.setPitch(float(pitch))
-                tts.setSpeechRate(float(rate))
-            except Exception:
-                pass
+        _aplicar_prosodia_ui(pitch, rate)
         android_nativo.hablar_android(msg)
     except Exception as e:
         registrar_error_silencioso("dsp_hablar_cuerdas", e)

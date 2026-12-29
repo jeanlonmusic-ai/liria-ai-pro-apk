@@ -57,9 +57,9 @@ jobs:
       - name: Compilar APK con Buildozer
         run: |
           set -o pipefail
-          rm -rf .buildozer/android/platform/build-*/build/venv
+          rm -rf .buildozer/android/platform/build-*
           sed -i 's/,wikipedia//g' buildozer.spec
-          sed -i 's/^p4a.branch = master/p4a.branch = develop/g' buildozer.spec
+          sed -i 's/^p4a.branch = .*/p4a.branch = 2024.01.21/g' buildozer.spec
           yes | python -m buildozer -v android debug 2>&1 | tee build.log
 
       - name: Mostrar solo errores en pantalla

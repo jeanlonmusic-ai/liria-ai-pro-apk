@@ -10,8 +10,10 @@ jobs:
     runs-on: ubuntu-22.04
     env:
       JAVA_HOME: /usr/lib/jvm/java-17-openjdk-amd64
-      VIRTUALENV_PIP: "23.3.2"
+      VIRTUALENV_PIP: "24.0"
+      VIRTUALENV_NO_PERIODIC_UPDATE: "1"
       PIP_DISABLE_PIP_VERSION_CHECK: "1"
+      PIP_CONSTRAINT: "/tmp/pip_constraints.txt"
 
     steps:
       - name: Descargar codigo
@@ -34,8 +36,9 @@ jobs:
           sudo update-java-alternatives -s java-1.17.0-openjdk-amd64
           sudo ln -sf /usr/lib/x86_64-linux-gnu/libtinfo.so.6 /usr/lib/x86_64-linux-gnu/libtinfo.so.5
           rm -rf ~/.local/lib/python3.11 ~/.local/share/virtualenv ~/.cache/pip ~/.cache/virtualenv
-          python -m pip install --no-cache-dir --force-reinstall "pip==23.3.2" "setuptools==69.5.1" "wheel==0.43.0"
-          python -m pip install --no-cache-dir "buildozer==1.5.0" "cython==0.29.36" "virtualenv==20.21.0" pillow
+          python -m pip install --no-cache-dir --force-reinstall "pip==24.0" "setuptools==69.5.1" "wheel==0.43.0"
+          python -m pip install --no-cache-dir "buildozer==1.5.0" "cython==0.29.36" "virtualenv==20.25.1" pillow
+          echo "pip<25" > /tmp/pip_constraints.txt
           python -m virtualenv --reset-app-data /tmp/venv_seed && rm -rf /tmp/venv_seed
 
       - name: Instalar Android SDK Build-Tools 34.0.0

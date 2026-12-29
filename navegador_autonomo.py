@@ -1,5 +1,6 @@
 import re
 import ssl
+import json
 import time
 import urllib.parse
 import urllib.request
@@ -18,7 +19,7 @@ def _u(partes_dom, *rutas):
 
 HEADERS_MOVIL = {
     "User-Agent": "Mozilla/5.0 (Linux; Android 14; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Mobile Safari/537.36",
-    "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+    "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,application/json;q=0.9,*/*;q=0.8",
     "Accept-Language": "es-VE,es;q=0.9,en;q=0.8",
 }
 
@@ -48,7 +49,8 @@ def _leer_memoria(clave):
         return buscar_conocimiento(clave)
     except Exception:
         return None
-def _descargar(url, data=None, timeout=11):
+
+def _descargar(url, data=None, timeout=10):
     ctx = ssl.create_default_context()
     ctx.check_hostname = False
     ctx.verify_mode = ssl.CERT_NONE
@@ -56,6 +58,9 @@ def _descargar(url, data=None, timeout=11):
     with urllib.request.urlopen(req, timeout=timeout, context=ctx) as resp:
         return resp.read().decode("utf-8", errors="ignore")
 
+def _descargar_json(url, timeout=8):
+    raw = _descargar(url, timeout=timeout)
+    return json.loads(raw)
 def _sintetizar_texto(texto_largo, consulta="", max_oraciones=3):
     oraciones = re.split(r"(?<=[.!?])\s+", str(texto_largo or ""))
     oraciones = [o.strip() for o in oraciones if 45 <= len(o.strip()) <= 260]
@@ -84,8 +89,11 @@ def _sintetizar_texto(texto_largo, consulta="", max_oraciones=3):
     return " ".join(mejores_ordenadas)[:650]
 
 def obtener_tasa_bcv_numerica():
+    usd_val, eur_val = 0.0, 0.0
+
+    # 1. Intento directo en portal oficial BCV
     try:
-        html = _descargar(_u(["www", "bcv", "org", "ve"]), timeout=10)
+        html = _descargar(_u(["www", "bcv", "org", "ve"]), timeout=7)
         soup = BeautifulSoup(html, "html.parser")
         dolar_div = soup.find("div", id="dolar")
         euro_div = soup.find("div", id="euro")
@@ -95,15 +103,29 @@ def obtener_tasa_bcv_numerica():
 
         usd_val = float(usd_txt.replace(".", "").replace(",", ".")) if usd_txt else 0.0
         eur_val = float(eur_txt.replace(".", "").replace(",", ".")) if eur_txt else 0.0
-
-        if usd_val > 0:
-            _guardar_memoria("bcv_usd_num", f"{usd_val:.4f}")
-            if eur_val > 0:
-                _guardar_memoria("bcv_eur_num", f"{eur_val:.4f}")
-            return usd_val, eur_val
     except Exception as e:
-        registrar_error_silencioso("obtener_tasa_bcv_numerica", e)
+        registrar_error_silencioso("bcv_html", e)
 
+    # 2. Respaldo JSON estructurado (dolarapi) si el HTML del BCV falló o tardó
+    if usd_val <= 0:
+        try:
+            data_usd = _descargar_json(_u(["ve", "dolarapi", "com"], "v1", "dolares", "oficial"), timeout=7)
+            usd_val = float(data_usd.get("promedio") or data_usd.get("venta") or 0.0)
+            try:
+                data_eur = _descargar_json(_u(["ve", "dolarapi", "com"], "v1", "euros", "oficial"), timeout=6)
+                eur_val = float(data_eur.get("promedio") or data_eur.get("venta") or 0.0)
+            except Exception:
+                pass
+        except Exception as e2:
+            registrar_error_silencioso("bcv_json_respaldo", e2)
+
+    if usd_val > 0:
+        _guardar_memoria("bcv_usd_num", f"{usd_val:.4f}")
+        if eur_val > 0:
+            _guardar_memoria("bcv_eur_num", f"{eur_val:.4f}")
+        return usd_val, eur_val
+
+    # 3. Último recurso: caché local en SQLite
     try:
         u_cache = float(_leer_memoria("bcv_usd_num") or 0.0)
         e_cache = float(_leer_memoria("bcv_eur_num") or 0.0)
@@ -143,7 +165,7 @@ def consultar_clima_web(ciudad="Puerto Ordaz"):
     c = str(ciudad or "Puerto Ordaz").strip()
     try:
         url_clima = _u(["wttr", "in"], f"{urllib.parse.quote(c)}?format=%l:+%c+%t+(Sensación+%f),+Humedad+%h,+Viento+%w&lang=es")
-        txt = _limpiar_texto(_descargar(url_clima, timeout=9), max_len=160)
+        txt = _limpiar_texto(_descargar(url_clima, timeout=8), max_len=160)
         if txt and "<html" not in txt.lower():
             _guardar_memoria(f"clima_{c.lower()[:20]}", txt)
             return f"Clima actual en {txt}"
@@ -155,7 +177,7 @@ def buscar_noticias_rss(tema="Venezuela"):
     q = str(tema or "Venezuela").strip()
     try:
         url_rss = _u(["news", "google", "com"], "rss", f"search?q={urllib.parse.quote(q)}&hl=es-419&gl=VE&ceid=VE:es-419")
-        xml_raw = _descargar(url_rss, timeout=10)
+        xml_raw = _descargar(url_rss, timeout=9)
         root = ET.fromstring(xml_raw)
         titulares = []
         for item in root.findall(".//item")[:4]:
@@ -170,13 +192,30 @@ def buscar_noticias_rss(tema="Venezuela"):
     except Exception as e:
         registrar_error_silencioso("buscar_noticias_rss", e)
     return None
+
 def buscar_wikipedia_es(tema):
     q = str(tema or "").strip()
     if not q:
         return "Indica qué concepto deseas consultar."
+
+    # 1. API REST JSON oficial de Wikipedia (ultra rápida y sin depender de HTML)
     try:
         slug = urllib.parse.quote(q.replace(" ", "_"))
-        html = _descargar(_u(["es", "wikipedia", "org"], "wiki", slug), timeout=10)
+        url_api = _u(["es", "wikipedia", "org"], "api", "rest_v1", "page", "summary", slug)
+        data = _descargar_json(url_api, timeout=8)
+        extracto = _limpiar_texto(data.get("extract") or "", max_len=650)
+        if len(extracto) > 45:
+            titulo_w = data.get("title") or q
+            res = f"Según Wikipedia ({titulo_w}):\n{extracto}"
+            _guardar_memoria(f"wiki_{q.lower()[:25]}", res)
+            return res
+    except Exception as e:
+        registrar_error_silencioso("wiki_json_api", e)
+
+    # 2. Respaldo HTML tradicional
+    try:
+        slug = urllib.parse.quote(q.replace(" ", "_"))
+        html = _descargar(_u(["es", "wikipedia", "org"], "wiki", slug), timeout=9)
         soup = BeautifulSoup(html, "html.parser")
         parrafos = []
         for p in soup.select("div.mw-parser-output > p"):
@@ -191,13 +230,13 @@ def buscar_wikipedia_es(tema):
             return res
     except Exception as e:
         registrar_error_silencioso("buscar_wikipedia_es", e)
-    return f"No encontré un artículo enciclopédico directo para '{q}'."
 
+    return f"No encontré un artículo enciclopédico directo para '{q}'."
 def _extraer_texto_url(url, consulta=""):
     u = str(url or "").strip()
     if not u.startswith(("http://", "https://")):
         u = _H + u
-    html = _descargar(u, timeout=10)
+    html = _descargar(u, timeout=9)
     soup = BeautifulSoup(html, "html.parser")
     for tag in soup(["script", "style", "nav", "footer", "header", "aside", "form", "noscript"]):
         tag.decompose()
@@ -218,6 +257,7 @@ def leer_pagina_web(url, consulta=""):
     except Exception as e:
         registrar_error_silencioso("leer_pagina_web", e)
         return f"No pude abrir la dirección {u}."
+
 def buscar_web_sin_api(consulta, profundo=False):
     q = str(consulta or "").strip()
     if not q:
@@ -232,7 +272,7 @@ def buscar_web_sin_api(consulta, profundo=False):
     try:
         datos = urllib.parse.urlencode({"q": q, "kl": "ve-es"}).encode("utf-8")
         url_ddg = _u(["html", "duckduckgo", "com"], "html") + _S
-        html = _descargar(url_ddg, data=datos, timeout=12)
+        html = _descargar(url_ddg, data=datos, timeout=11)
         soup = BeautifulSoup(html, "html.parser")
 
         if profundo:
@@ -248,7 +288,7 @@ def buscar_web_sin_api(consulta, profundo=False):
                 hallazgos = []
                 with ThreadPoolExecutor(max_workers=2) as pool:
                     futuros = {pool.submit(_extraer_texto_url, u, q): u for u in enlaces}
-                    for fut in as_completed(futuros, timeout=13):
+                    for fut in as_completed(futuros, timeout=12):
                         try:
                             tit, res_u = fut.result()
                             if res_u and len(res_u) > 40:
@@ -276,6 +316,18 @@ def buscar_web_sin_api(consulta, profundo=False):
             return res
     except Exception as e:
         registrar_error_silencioso("buscar_web_sin_api", e)
+
+    # Respaldo automático con Wikipedia Search API JSON
+    try:
+        url_wsearch = _u(["es", "wikipedia", "org"], "w", f"api.php?action=opensearch&search={urllib.parse.quote(q)}&limit=1&format=json")
+        wdata = _descargar_json(url_wsearch, timeout=7)
+        if isinstance(wdata, list) and len(wdata) >= 2 and wdata[1]:
+            r_wiki = buscar_wikipedia_es(wdata[1][0])
+            if "No encontré" not in r_wiki:
+                _CACHE_WEB[clave_c] = (time.time(), r_wiki)
+                return r_wiki
+    except Exception:
+        pass
 
     cache = _leer_memoria(q.lower()[:25])
     if cache:

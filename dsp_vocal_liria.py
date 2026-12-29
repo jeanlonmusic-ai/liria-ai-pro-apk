@@ -91,3 +91,59 @@ def emitir_gesto_vocal(tipo="pulso_neuronal", es_creador=False, asincrono=True):
         threading.Thread(target=_tarea, daemon=True).start()
     else:
         _tarea()
+# --- Parte 2 de 2: Prosodia Emocional y Huella Vocal FFT ---
+def calcular_prosodia_vocal(texto, es_creador=False):
+    t = str(texto or "").lower()
+    if any(p in t for p in ("alerta", "denegado", "intruso", "bloqueo", "error", "peligro", "alterado")):
+        return 0.88, 1.06, "alerta"
+    if any(p in t for p in ("arquitecto", "génesis", "genesis", "supremo", "núcleo", "nucleo")):
+        return 0.94, 0.98, "genesis"
+    if any(p in t for p in ("venta", "ganancia", "éxito", "activada", "bienvenido", "felicidades")):
+        return 1.08, 1.04, "pulso_neuronal"
+    if es_creador:
+        return 0.96, 1.00, "respiracion"
+    return 1.03, 1.01, "respiracion"
+
+
+def hablar_con_cuerdas_vocales(texto, es_creador=False, con_gesto=True):
+    msg = str(texto or "").strip()
+    if not msg:
+        return
+    pitch, rate, gesto = calcular_prosodia_vocal(msg, es_creador=es_creador)
+    if con_gesto and len(msg) > 18:
+        emitir_gesto_vocal(tipo=gesto, es_creador=es_creador, asincrono=True)
+
+    try:
+        import android_nativo
+        tts = getattr(android_nativo, "_TTS_ENGINE", None)
+        if tts is not None and platform == "android":
+            try:
+                tts.setPitch(float(pitch))
+                tts.setSpeechRate(float(rate))
+            except Exception:
+                pass
+        android_nativo.hablar_android(msg)
+    except Exception as e:
+        registrar_error_silencioso("dsp_hablar_cuerdas", e)
+
+
+def extraer_espectro_vocal(muestras_pcm16):
+    arr = np.asarray(muestras_pcm16, dtype=np.float32)
+    if arr.size < 512:
+        return np.zeros(16, dtype=np.float32)
+    arr = arr - np.mean(arr)
+    ventana = np.hanning(arr.size).astype(np.float32)
+    espectro = np.abs(np.fft.rfft(arr * ventana))
+    bandas = np.array_split(espectro[: min(len(espectro), 2048)], 16)
+    perfil = np.array([float(np.mean(b)) if len(b) > 0 else 0.0 for b in bandas], dtype=np.float32)
+    norm = float(np.linalg.norm(perfil))
+    return (perfil / norm) if norm > 1e-6 else perfil
+
+
+def comparar_huella_vocal(perfil_a, perfil_b):
+    va = np.asarray(perfil_a, dtype=np.float32)
+    vb = np.asarray(perfil_b, dtype=np.float32)
+    if va.shape != vb.shape or np.linalg.norm(va) < 1e-6 or np.linalg.norm(vb) < 1e-6:
+        return 0.0
+    sim = float(np.dot(va, vb) / (np.linalg.norm(va) * np.linalg.norm(vb)))
+    return round(max(0.0, min(100.0, sim * 100.0)), 1)

@@ -59,10 +59,10 @@ jobs:
 
       - name: Compilar APK con Buildozer
         run: |
-          set -o pipefail
           rm -rf .buildozer/android/platform/build-*
           sed -i 's/,wikipedia//g' buildozer.spec
           yes | python -m buildozer -v android debug 2>&1 | tee build.log
+          ls -lh bin/*.apk
 
       - name: Mostrar solo errores en pantalla
         if: failure()

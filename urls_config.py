@@ -32,5 +32,5 @@ URL_TEST_VELOCIDAD = "https://ovh.net"
 
 def url_whatsapp_directo(numero, texto_encoded=""):
     num = "".join(c for c in str(numero) if c.isdigit())
-    base = "https://" + "wa.me/" + num
+    base = f"https://wa.me{num}"
     return f"{base}?text={texto_encoded}" if texto_encoded else base

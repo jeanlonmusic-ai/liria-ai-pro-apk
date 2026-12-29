@@ -59,7 +59,6 @@ jobs:
           set -o pipefail
           rm -rf .buildozer/android/platform/build-*
           sed -i 's/,wikipedia//g' buildozer.spec
-          sed -i 's/^p4a.branch = .*/p4a.branch = 2024.01.21/g' buildozer.spec
           yes | python -m buildozer -v android debug 2>&1 | tee build.log
 
       - name: Mostrar solo errores en pantalla
@@ -72,3 +71,4 @@ jobs:
         with:
           name: Liria-AI-1000x-PRO-APK
           path: bin/*.apk
+

@@ -8,6 +8,8 @@ _tts_listo = False
 _tts_cola = []
 _tts_listener_ref = None
 _voz_callback_activo = None
+_sr_engine = None
+_sr_listener_ref = None
 _ultimo_estado_tts = "No inicializado"
 
 _S = chr(47)
@@ -373,11 +375,63 @@ def linterna_android(encender=True):
             return f"No pude controlar el flash: {e}"
     return "Linterna disponible solo en Android."
 
-def escuchar_voz_android(callback_texto):
+if platform == "android":
+    try:
+        from jnius import PythonJavaClass, java_method
+
+        class _LiriaRecognitionListener(PythonJavaClass):
+            __javainterfaces__ = ["android/speech/RecognitionListener"]
+            __javacontext__ = "app"
+
+            def __init__(self, callback):
+                super().__init__()
+                self.callback = callback
+
+            @java_method("(Landroid/os/Bundle;)V")
+            def onReadyForSpeech(self, params):
+                pass
+
+            @java_method("()V")
+            def onBeginningOfSpeech(self):
+                pass
+
+            @java_method("(F)V")
+            def onRmsChanged(self, rmsdB):
+                pass
+
+            @java_method("([B)V")
+            def onBufferReceived(self, buffer):
+                pass
+
+            @java_method("()V")
+            def onEndOfSpeech(self):
+                pass
+
+            @java_method("(I)V")
+            def onError(self, error):
+                _registrar_error_nativo("speech_recognizer_err", f"Error SR code={error}")
+
+            @java_method("(Landroid/os/Bundle;)V")
+            def onResults(self, results):
+                try:
+                    if results is not None:
+                        matches = results.getStringArrayList("results_recognition")
+                        if matches and matches.size() > 0 and self.callback:
+                            self.callback(str(matches.get(0)))
+                except Exception as e:
+                    _registrar_error_nativo("sr_onResults", e)
+
+            @java_method("(Landroid/os/Bundle;)V")
+            def onPartialResults(self, partialResults):
+                pass
+
+            @java_method("(ILandroid/os/Bundle;)V")
+            def onEvent(self, eventType, params):
+                pass
+    except Exception as e:
+        _registrar_error_nativo("clase_RecognitionListener", e)
+def _escuchar_con_intent_respaldo(callback_texto):
     global _voz_callback_activo
-    if platform != "android":
-        callback_texto("hola liria")
-        return
     try:
         from jnius import autoclass
         from android import activity
@@ -392,7 +446,6 @@ def escuchar_voz_android(callback_texto):
                 pass
             _voz_callback_activo = None
 
-        detener_voz_android()
         intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
         intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
         intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "es-VE")
@@ -417,7 +470,59 @@ def escuchar_voz_android(callback_texto):
         PythonActivity.mActivity.startActivityForResult(intent, 9001)
     except Exception as e:
         _voz_callback_activo = None
+        _registrar_error_nativo("escuchar_intent_respaldo", e)
+
+def escuchar_voz_android(callback_texto):
+    global _sr_engine, _sr_listener_ref
+    if platform != "android":
+        callback_texto("hola liria")
+        return
+
+    detener_voz_android()
+    act, ctx = _obtener_contexto_android()
+    ref = act if act is not None else ctx
+    if ref is None:
+        return
+
+    try:
+        from jnius import autoclass
+        from android.runnable import run_on_ui_thread
+        SpeechRecognizer = autoclass("android.speech.SpeechRecognizer")
+        Intent = autoclass("android.content.Intent")
+        RecognizerIntent = autoclass("android.speech.RecognizerIntent")
+
+        if not SpeechRecognizer.isRecognitionAvailable(ref):
+            _escuchar_con_intent_respaldo(callback_texto)
+            return
+
+        @run_on_ui_thread
+        def _iniciar_sr():
+            global _sr_engine, _sr_listener_ref
+            try:
+                if _sr_engine is not None:
+                    try:
+                        _sr_engine.destroy()
+                    except Exception:
+                        pass
+                _sr_engine = SpeechRecognizer.createSpeechRecognizer(ref)
+                _sr_listener_ref = _LiriaRecognitionListener(callback_texto)
+                _sr_engine.setRecognitionListener(_sr_listener_ref)
+
+                intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+                intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "es-VE")
+                intent.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, True)
+                intent.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+                _sr_engine.startListening(intent)
+            except Exception as e2:
+                _registrar_error_nativo("sr_startListening", e2)
+                _escuchar_con_intent_respaldo(callback_texto)
+
+        _iniciar_sr()
+    except Exception as e:
         _registrar_error_nativo("escuchar_voz_android", e)
+        _escuchar_con_intent_respaldo(callback_texto)
+
 def compartir_archivo_android(ruta_archivo):
     if platform != "android" or not ruta_archivo or not os.path.exists(ruta_archivo):
         return False
@@ -454,7 +559,6 @@ def compartir_archivo_android(ruta_archivo):
     except Exception as e:
         _registrar_error_nativo("compartir_mediastore", e)
     return False
-
 def _buscar_paquete_instalado(nombre_buscado):
     act, ctx = _obtener_contexto_android()
     ref = act if act is not None else ctx
@@ -525,6 +629,7 @@ def abrir_app_android(comando_o_nombre):
             _registrar_error_nativo("abrir_app_android", e)
             return f"No pude abrir {limpio}: {e}"
     return f"Abriendo {limpio}..."
+
 def abrir_url_android(url):
     u = str(url or "").strip()
     if not u:

@@ -1,7 +1,8 @@
 import os, re, json, hmac, hashlib, datetime, urllib.parse, webbrowser
+from rutas_sistema import ruta_datos
 
-ARCHIVO_PERFILES = "perfiles_equipo_liria.json"
-ARCHIVO_PASE_TRAB = "pase_trabajador_activo.json"
+ARCHIVO_PERFILES = ruta_datos("perfiles_equipo_liria.json")
+ARCHIVO_PASE_TRAB = ruta_datos("pase_trabajador_activo.json")
 _SECRETO_TRAB = b"LIRIA_TRABAJADOR_JEAN_LOUNDRY_2026_CONTROL_TOTAL"
 
 def _hash_pin(pin):
@@ -9,8 +10,11 @@ def _hash_pin(pin):
 
 def _cargar_perfiles():
     if os.path.exists(ARCHIVO_PERFILES):
-        try: return json.load(open(ARCHIVO_PERFILES, "r", encoding="utf-8"))
-        except Exception: pass
+        try:
+            with open(ARCHIVO_PERFILES, "r", encoding="utf-8") as f:
+                return json.load(f)
+        except Exception:
+            pass
     return {
         "activo": {"nombre": "Dueño", "rol": "dueno"},
         "pin_dueno": _hash_pin("1000"),
@@ -20,14 +24,17 @@ def _cargar_perfiles():
     }
 
 def _guardar_perfiles(d):
-    json.dump(d, open(ARCHIVO_PERFILES, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
+    with open(ARCHIVO_PERFILES, "w", encoding="utf-8") as f:
+        json.dump(d, f, ensure_ascii=False, indent=2)
 
 def obtener_rol_activo():
     if os.path.exists(ARCHIVO_PASE_TRAB):
         try:
-            pt = json.load(open(ARCHIVO_PASE_TRAB, "r", encoding="utf-8"))
+            with open(ARCHIVO_PASE_TRAB, "r", encoding="utf-8") as f:
+                pt = json.load(f)
             return {"nombre": pt.get("nombre", "Trabajador"), "rol": "cobrador"}
-        except Exception: pass
+        except Exception:
+            pass
     return _cargar_perfiles().get("activo", {"nombre": "Dueño", "rol": "dueno"})
 
 def es_trabajador_cobro():
@@ -55,8 +62,10 @@ def generar_acceso_trabajador_remoto(nombre, id_dispositivo, tel_whatsapp=""):
         tel = re.sub(r"\D", "", str(tel_whatsapp))
         if tel.startswith("0"): tel = "58" + tel[1:]
         msg = f"Hola {nom.title()}, aquí tienes tu acceso gratuito de *Trabajador Autorizado* en *Liria AI 1000x PRO*:\n\n🔑 *Clave:* `{clave}`\n📱 *ID:* {id_dev}\n\nPégala en tu app para entrar a trabajar."
-        try: webbrowser.open("https://" + f"wa.me/{tel}?text={urllib.parse.quote(msg)}")
-        except Exception: pass
+        try:
+            webbrowser.open("https://" + f"wa.me/{tel}?text={urllib.parse.quote(msg)}")
+        except Exception:
+            pass
 
     return f"TRABAJADOR AUTORIZADO (ACCESO GRATIS ACTIVO):\n• Empleado: {nom.title()}\n• ID Dispositivo: {id_dev}\n• Clave de Trabajo: {clave}\n(Control de seguridad activo: requiere tu confirmación cada 7 días o puedes expulsarlo cuando quieras)."
 
@@ -84,8 +93,10 @@ def expulsar_trabajador_sistema(nombre_o_id):
     _guardar_perfiles(d)
 
     if os.path.exists(ARCHIVO_PASE_TRAB):
-        try: os.remove(ARCHIVO_PASE_TRAB)
-        except Exception: pass
+        try:
+            os.remove(ARCHIVO_PASE_TRAB)
+        except Exception:
+            pass
 
     return (
         f"TRABAJADOR EXPULSADO DEL SISTEMA:\n"
@@ -116,12 +127,13 @@ def activar_o_revocar_pase_trabajador(texto_clave, id_dispositivo):
         fecha_v = datetime.datetime.strptime(vence_str, "%Y%m%d").date()
         if datetime.date.today() > fecha_v:
             return False, "Este pase de trabajador venció. Solicita renovación al Creador."
-        json.dump({
-            "nombre": nom.title(),
-            "id_dispositivo": id_dev,
-            "vence": fecha_v.isoformat(),
-            "ultimo_dia": datetime.date.today().isoformat()
-        }, open(ARCHIVO_PASE_TRAB, "w", encoding="utf-8"), indent=2)
+        with open(ARCHIVO_PASE_TRAB, "w", encoding="utf-8") as f:
+            json.dump({
+                "nombre": nom.title(),
+                "id_dispositivo": id_dev,
+                "vence": fecha_v.isoformat(),
+                "ultimo_dia": datetime.date.today().isoformat()
+            }, f, indent=2)
         return True, f"¡BIENVENIDO AL EQUIPO, {nom.title()}! Acceso activo hasta {fecha_v.isoformat()}."
 
     return False, ""
@@ -130,7 +142,8 @@ def verificar_pase_trabajador_vigente():
     if not os.path.exists(ARCHIVO_PASE_TRAB):
         return False, ""
     try:
-        d = json.load(open(ARCHIVO_PASE_TRAB, "r", encoding="utf-8"))
+        with open(ARCHIVO_PASE_TRAB, "r", encoding="utf-8") as f:
+            d = json.load(f)
         vence = datetime.datetime.strptime(d["vence"], "%Y-%m-%d").date()
         ultimo = datetime.datetime.strptime(d.get("ultimo_dia", d["vence"]), "%Y-%m-%d").date()
         hoy = datetime.date.today()
@@ -138,7 +151,8 @@ def verificar_pase_trabajador_vigente():
             os.remove(ARCHIVO_PASE_TRAB)
             return False, "Tu turno de acceso gratuito como trabajador ha finalizado."
         d["ultimo_dia"] = hoy.isoformat()
-        json.dump(d, open(ARCHIVO_PASE_TRAB, "w", encoding="utf-8"), indent=2)
+        with open(ARCHIVO_PASE_TRAB, "w", encoding="utf-8") as f:
+            json.dump(d, f, indent=2)
         return True, f"Trabajador Activo: {d['nombre']} (Válido hasta {vence.isoformat()})"
     except Exception:
         return False, ""
@@ -171,3 +185,4 @@ def procesar_perfiles_trabajo(texto, id_dispositivo=""):
         prohibidos = ["borrar venta", "eliminar venta", "eliminar producto", "borrar inventario", "crear pase promo", "activar cliente", "boveda creador", "cambiar datos pago"]
         if any(p in low for p in prohibidos): return "ACCIÓN BLOQUEADA PARA TRABAJADOR."
     return None
+

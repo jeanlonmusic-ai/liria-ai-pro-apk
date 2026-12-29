@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-22.04
     env:
       JAVA_HOME: /usr/lib/jvm/java-17-openjdk-amd64
-      VIRTUALENV_PIP: "24.3.1"
+      VIRTUALENV_PIP: "23.3.2"
       PIP_DISABLE_PIP_VERSION_CHECK: "1"
 
     steps:
@@ -34,8 +34,8 @@ jobs:
           sudo update-java-alternatives -s java-1.17.0-openjdk-amd64
           sudo ln -sf /usr/lib/x86_64-linux-gnu/libtinfo.so.6 /usr/lib/x86_64-linux-gnu/libtinfo.so.5
           rm -rf ~/.local/lib/python3.11 ~/.local/share/virtualenv ~/.cache/pip ~/.cache/virtualenv
-          python -m pip install --no-cache-dir "pip==24.3.1" "setuptools<75" wheel
-          python -m pip install --no-cache-dir buildozer "cython==0.29.36" "virtualenv==20.26.6" pillow
+          python -m pip install --no-cache-dir --force-reinstall "pip==23.3.2" "setuptools==69.5.1" "wheel==0.43.0"
+          python -m pip install --no-cache-dir "buildozer==1.5.0" "cython==0.29.36" "virtualenv==20.21.0" pillow
           python -m virtualenv --reset-app-data /tmp/venv_seed && rm -rf /tmp/venv_seed
 
       - name: Instalar Android SDK Build-Tools 34.0.0
@@ -71,4 +71,3 @@ jobs:
         with:
           name: Liria-AI-1000x-PRO-APK
           path: bin/*.apk
-

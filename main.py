@@ -1,5 +1,6 @@
 import os
-import re
+import sys
+import traceback
 import threading
 import datetime
 from kivy.app import App
@@ -14,30 +15,50 @@ from kivy.clock import Clock
 from kivy.metrics import dp
 from kivy.utils import platform
 
-from rutas_sistema import registrar_error_silencioso, ruta_datos, crear_carpetas_sistema, SALIDAS_USUARIO
-from tema_liria import (
-    TarjetaLiria,
-    BotonLiria,
-    crear_campo_texto,
-    crear_chip_liria,
-    crear_pildora_estado,
-    cargar_tema_activo,
-    guardar_tema_activo,
-    TEMAS_DISPONIBLES,
-    C_FONDO,
-    C_PANEL,
-    C_TARJETA,
-    C_CIAN,
-    C_ESMERALDA,
-    C_VIOLETA,
-    C_DORADO,
-    C_ROJO,
-    C_GRIS,
-    C_TEXTO,
-    C_SUBTEXTO,
-)
-from pantalla_acceso import PantallaAccesoLiria, cargar_perfil
+try:
+    from rutas_sistema import registrar_error_silencioso, ruta_datos, crear_carpetas_sistema, SALIDAS_USUARIO
+except Exception:
+    SALIDAS_USUARIO = "."
+    def registrar_error_silencioso(*a, **kw): pass
+    def ruta_datos(n): return n
+    def crear_carpetas_sistema(): pass
 
+try:
+    from tema_liria import (
+        TarjetaLiria,
+        BotonLiria,
+        crear_campo_texto,
+        crear_chip_liria,
+        cargar_tema_activo,
+        guardar_tema_activo,
+        TEMAS_DISPONIBLES,
+        C_FONDO,
+        C_PANEL,
+        C_TARJETA,
+        C_CIAN,
+        C_ESMERALDA,
+        C_VIOLETA,
+        C_DORADO,
+        C_ROJO,
+        C_GRIS,
+        C_TEXTO,
+    )
+    from pantalla_acceso import PantallaAccesoLiria
+    _IMPORT_OK = True
+    _IMPORT_ERR = ""
+except Exception:
+    _IMPORT_OK = False
+    _IMPORT_ERR = traceback.format_exc()
+    C_FONDO = (0.04, 0.06, 0.11, 1)
+    C_PANEL = (0.08, 0.12, 0.20, 1)
+    C_TARJETA = (0.10, 0.15, 0.25, 1)
+    C_CIAN = (0.0, 0.85, 0.95, 1)
+    C_ESMERALDA = (0.10, 0.78, 0.55, 1)
+    C_VIOLETA = (0.65, 0.35, 0.95, 1)
+    C_DORADO = (0.95, 0.72, 0.15, 1)
+    C_ROJO = (0.90, 0.25, 0.30, 1)
+    C_GRIS = (0.25, 0.30, 0.38, 1)
+    C_TEXTO = (0.95, 0.97, 1.0, 1)
 def _cargar_modulos_app():
     mapa = {
         "asistente_ia": ["responder_comando"],
@@ -56,11 +77,9 @@ def _cargar_modulos_app():
             "obtener_pulso_vital",
             "obtener_resumen_hardware",
             "obtener_estado_emocional",
-            "obtener_pensamiento_espontaneo",
         ],
-        "protocolo_genesis": ["analizar_interlocutor_vivo"],
         "respaldo_usuario": ["crear_respaldo_liria"],
-        "licencias": ["detalle_licencia_actual", "verificar_licencia", "activar_con_clave", "obtener_id_dispositivo"],
+        "licencias": ["detalle_licencia_actual"],
     }
     for mod_name, funcs in mapa.items():
         try:
@@ -71,7 +90,9 @@ def _cargar_modulos_app():
         except Exception as e:
             registrar_error_silencioso(f"MAIN_IMPORT:{mod_name}", e)
 
-_cargar_modulos_app()
+if _IMPORT_OK:
+    _cargar_modulos_app()
+
 class EsferaConcienciaLiria(BoxLayout):
     def __init__(self, **kwargs):
         kwargs.setdefault("size_hint", (None, None))
@@ -120,52 +141,116 @@ class EsferaConcienciaLiria(BoxLayout):
         self._nuc.pos = (cx - r_nuc, cy - r_nuc)
         self._nuc.size = (r_nuc * 2, r_nuc * 2)
         self._aro.circle = (cx, cy, r_aro)
+class OndaVocalLiria(BoxLayout):
+    def __init__(self, **kwargs):
+        kwargs.setdefault("size_hint_y", None)
+        kwargs.setdefault("height", dp(26))
+        super().__init__(**kwargs)
+        self._modo = "reposo"
+        self._fase = 0.0
+        self._color_onda = [0.0, 0.85, 0.95, 0.85]
+        self._barras = []
+
+        with self.canvas:
+            self._c_onda = Color(*self._color_onda)
+            for _ in range(18):
+                self._barras.append(Line(points=[0, 0, 0, 1], width=dp(1.8)))
+
+        self.bind(pos=self._redibujar, size=self._redibujar)
+        Clock.schedule_interval(self._animar, 0.08)
+
+    def fijar_modo(self, modo, color=None):
+        self._modo = modo
+        if color is not None and hasattr(self, "_c_onda"):
+            self._color_onda = [color[0], color[1], color[2], 0.90]
+            self._c_onda.rgba = self._color_onda
+
+    def _animar(self, dt):
+        paso = 0.55 if self._modo in ("escuchando", "hablando") else 0.12
+        self._fase = (self._fase + paso) % 6.283
+        self._redibujar()
+
+    def _redibujar(self, *args):
+        import math
+        n = len(self._barras)
+        if n == 0 or self.width <= 10:
+            return
+        cy = self.center_y
+        ancho_util = self.width * 0.72
+        x_ini = self.center_x - (ancho_util * 0.5)
+        espacio = ancho_util / max(1, n - 1)
+
+        for i, linea in enumerate(self._barras):
+            x = x_ini + i * espacio
+            centro_factor = 1.0 - abs((i - (n - 1) / 2.0) / ((n - 1) / 2.0))
+            if self._modo == "hablando":
+                amp = dp(3.0) + dp(8.5) * centro_factor * abs(math.sin(self._fase + i * 0.55))
+            elif self._modo == "escuchando":
+                amp = dp(3.0) + dp(7.5) * centro_factor * abs(math.cos(self._fase * 1.2 - i * 0.45))
+            else:
+                amp = dp(1.8) + dp(1.6) * centro_factor * abs(math.sin(self._fase + i * 0.3))
+            linea.points = [x, cy - amp, x, cy + amp]
 class LiriaApp(App):
     def build(self):
         self.title = "Liria AI 1000x PRO"
         Window.clearcolor = C_FONDO
-        crear_carpetas_sistema()
-
-        self.clave_tema, info_tema = cargar_tema_activo()
-        self.color_acento = info_tema["acento"]
-        self.hex_acento = info_tema["hex"]
-
-        self.perfil_activo = None
-        self.voz_activa = True
-        self.dialogo_continuo = False
-        self.historial_chat = []
-        self._pendiente_pulso = False
-        self._ultimo_saludo_auto = ""
-        self._esperando_respuesta = False
-
         self.raiz = BoxLayout(orientation="vertical")
-        self.mostrar_acceso()
 
-        Window.bind(on_keyboard=self._manejar_boton_atras)
-        if platform == "android":
-            Clock.schedule_once(lambda dt: self._iniciar_android_seguro(), 0.7)
+        if not _IMPORT_OK:
+            self._mostrar_error_critico("Error al cargar módulos iniciales:\n" + _IMPORT_ERR)
+            return self.raiz
+
+        try:
+            crear_carpetas_sistema()
+            self.clave_tema, info_tema = cargar_tema_activo()
+            self.color_acento = info_tema["acento"]
+            self.hex_acento = info_tema["hex"]
+
+            self.perfil_activo = None
+            self.voz_activa = True
+            self.dialogo_continuo = False
+            self.historial_chat = []
+            self._ultimo_saludo_auto = ""
+            self._esperando_respuesta = False
+
+            self.mostrar_acceso()
+            Window.bind(on_keyboard=self._manejar_boton_atras)
+            if platform == "android":
+                Clock.schedule_once(lambda dt: self._iniciar_android_seguro(), 1.2)
+        except Exception:
+            self._mostrar_error_critico("Error en arranque:\n" + traceback.format_exc())
+
         return self.raiz
+
+    def _mostrar_error_critico(self, detalle):
+        self.raiz.clear_widgets()
+        sv = ScrollView(size_hint=(1, 1))
+        lbl = Label(
+            text=str(detalle),
+            color=(1, 0.45, 0.45, 1),
+            font_size="12sp",
+            halign="left",
+            valign="top",
+            size_hint_y=None,
+            padding=[dp(14), dp(14)],
+        )
+        lbl.bind(width=lambda inst, w: setattr(inst, "text_size", (w - dp(28), None)))
+        lbl.bind(texture_size=lambda inst, ts: setattr(inst, "height", ts[1] + dp(28)))
+        sv.add_widget(lbl)
+        self.raiz.add_widget(sv)
 
     def _iniciar_android_seguro(self):
         try:
             if "solicitar_permisos_liria" in globals():
                 solicitar_permisos_liria()
+        except Exception as e:
+            registrar_error_silencioso("MAIN:permisos", e)
+
+        try:
             if "inicializar_tts_android" in globals():
                 inicializar_tts_android()
-            self._arrancar_servicio_segundo_plano()
         except Exception as e:
-            registrar_error_silencioso("MAIN:iniciar_android", e)
-
-    def _arrancar_servicio_segundo_plano(self):
-        try:
-            from jnius import autoclass
-            PythonActivity = autoclass("org.kivy.android.PythonActivity")
-            ServiceLiriaservice = autoclass("org.liria.autonoma.ServiceLiriaservice")
-            act = PythonActivity.mActivity
-            if act is not None:
-                ServiceLiriaservice.start(act, "")
-        except Exception as e:
-            registrar_error_silencioso("MAIN:arrancar_servicio", e)
+            registrar_error_silencioso("MAIN:tts", e)
 
     def _manejar_boton_atras(self, window, key, *args):
         if key == 27:
@@ -175,26 +260,32 @@ class LiriaApp(App):
         return False
 
     def mostrar_acceso(self):
-        self.raiz.clear_widgets()
-        self.raiz.add_widget(PantallaAccesoLiria(on_login_ok=self.iniciar_espacio_principal))
-
+        try:
+            self.raiz.clear_widgets()
+            self.raiz.add_widget(PantallaAccesoLiria(on_login_ok=self.iniciar_espacio_principal))
+        except Exception:
+            self._mostrar_error_critico("Error cargando pantalla de acceso:\n" + traceback.format_exc())
     def iniciar_espacio_principal(self, perfil):
-        self.perfil_activo = perfil or {"nombre": "Socio", "negocio": "Liria AI", "rol": "Comercio", "creador": False}
-        self.vista_actual = "chat"
-        self.raiz.clear_widgets()
+        try:
+            self.perfil_activo = perfil or {"nombre": "Socio", "negocio": "Liria AI", "rol": "Comercio", "creador": False}
+            self.vista_actual = "chat"
+            self.raiz.clear_widgets()
 
-        self.layout_principal = BoxLayout(orientation="vertical", padding=[dp(8), dp(6), dp(8), dp(6)], spacing=dp(6))
-        self._construir_cabecera()
+            self.layout_principal = BoxLayout(orientation="vertical", padding=[dp(8), dp(6), dp(8), dp(6)], spacing=dp(6))
+            self._construir_cabecera()
 
-        self.cuerpo_dinamico = BoxLayout(orientation="vertical", size_hint=(1, 1))
-        self.layout_principal.add_widget(self.cuerpo_dinamico)
+            self.cuerpo_dinamico = BoxLayout(orientation="vertical", size_hint=(1, 1))
+            self.layout_principal.add_widget(self.cuerpo_dinamico)
 
-        self._construir_barra_navegacion()
-        self.raiz.add_widget(self.layout_principal)
+            self._construir_barra_navegacion()
+            self.raiz.add_widget(self.layout_principal)
 
-        self.cambiar_vista("chat")
-        Clock.schedule_once(lambda dt: self._saludo_inicial_vivo(), 0.55)
-        Clock.schedule_interval(self._ciclo_vital_foreground, 45.0)
+            self.cambiar_vista("chat")
+            Clock.schedule_once(lambda dt: self._saludo_inicial_vivo(), 0.65)
+            Clock.schedule_interval(self._ciclo_vital_foreground, 45.0)
+        except Exception:
+            self._mostrar_error_critico("Error entrando al espacio principal:\n" + traceback.format_exc())
+
     def _construir_cabecera(self):
         es_creador = bool(self.perfil_activo.get("creador"))
         nombre = self.perfil_activo.get("nombre", "Socio")
@@ -248,7 +339,6 @@ class LiriaApp(App):
         self.cabecera.add_widget(self.btn_voz_hdr)
 
         self.layout_principal.add_widget(self.cabecera)
-
     def _construir_barra_navegacion(self):
         self.nav_bar = GridLayout(cols=4, spacing=dp(6), size_hint_y=None, height=dp(42))
         self.btns_nav = {}
@@ -279,6 +369,7 @@ class LiriaApp(App):
             self._construir_vista_memoria()
         elif clave == "sistema":
             self._construir_vista_sistema()
+
     def _alternar_voz(self, *args):
         self.voz_activa = not self.voz_activa
         self.dialogo_continuo = self.voz_activa
@@ -286,6 +377,8 @@ class LiriaApp(App):
         self.btn_voz_hdr.bg_color = C_ESMERALDA if self.voz_activa else C_GRIS
         if not self.voz_activa:
             Clock.unschedule(self._reabrir_microfono_continuo)
+            if hasattr(self, "onda_vocal"):
+                self.onda_vocal.fijar_modo("reposo", self.color_acento)
             if "detener_voz_android" in globals():
                 detener_voz_android()
         else:
@@ -295,9 +388,17 @@ class LiriaApp(App):
                 es_usuario=False,
             )
             Clock.schedule_once(self._reabrir_microfono_continuo, 1.5)
-
     def _hablar_vivo(self, texto):
         if self.voz_activa and texto:
+            palabras_o = len(str(texto).split())
+            dur_o = max(1.8, min(10.5, palabras_o * 0.42))
+            if hasattr(self, "onda_vocal"):
+                self.onda_vocal.fijar_modo("hablando", self.color_acento)
+                Clock.schedule_once(
+                    lambda dt: self.onda_vocal.fijar_modo("reposo", self.color_acento) if hasattr(self, "onda_vocal") else None,
+                    dur_o,
+                )
+
             es_arq = bool(self.perfil_activo.get("creador"))
             if "hablar_con_cuerdas_vocales" in globals():
                 hablar_con_cuerdas_vocales(texto, es_creador=es_arq, con_gesto=False)
@@ -305,13 +406,14 @@ class LiriaApp(App):
                 hablar_android(texto)
 
             if getattr(self, "dialogo_continuo", False):
-                palabras = len(str(texto).split())
-                espera_seg = max(2.2, min(11.0, palabras * 0.44))
+                espera_seg = max(2.2, min(11.0, palabras_o * 0.44))
                 Clock.unschedule(self._reabrir_microfono_continuo)
                 Clock.schedule_once(self._reabrir_microfono_continuo, espera_seg)
 
     def _reabrir_microfono_continuo(self, dt=0):
         if getattr(self, "dialogo_continuo", False) and self.voz_activa and not self._esperando_respuesta:
+            if hasattr(self, "onda_vocal"):
+                self.onda_vocal.fijar_modo("escuchando", C_ESMERALDA)
             if "escuchar_voz_android" in globals():
                 escuchar_voz_android(lambda t: Clock.schedule_once(lambda d: self._al_recibir_voz(t), 0))
 
@@ -355,6 +457,10 @@ class LiriaApp(App):
                 box.add_widget(aura)
             except Exception:
                 pass
+
+        self.onda_vocal = OndaVocalLiria()
+        self.onda_vocal.fijar_modo("reposo", self.color_acento)
+        box.add_widget(self.onda_vocal)
 
         self.scroll_chat = ScrollView(size_hint=(1, 1), bar_width=dp(3))
         self.lista_chat = BoxLayout(orientation="vertical", size_hint_y=None, spacing=dp(8), padding=[dp(2), dp(4)])
@@ -478,14 +584,19 @@ class LiriaApp(App):
             self._renderizar_burbuja(remitente, texto, es_usuario)
             if hasattr(self, "scroll_chat"):
                 Clock.schedule_once(lambda dt: setattr(self.scroll_chat, "scroll_y", 0), 0.08)
+
     def _activar_microfono(self, *args):
         Clock.unschedule(self._reabrir_microfono_continuo)
+        if hasattr(self, "onda_vocal"):
+            self.onda_vocal.fijar_modo("escuchando", C_ESMERALDA)
         if "escuchar_voz_android" in globals():
             escuchar_voz_android(lambda txt: Clock.schedule_once(lambda dt: self._al_recibir_voz(txt), 0))
         else:
             self._agregar_burbuja("Sistema", "Reconocimiento de voz disponible en Android.", es_usuario=False)
 
     def _al_recibir_voz(self, texto_reconocido):
+        if hasattr(self, "onda_vocal"):
+            self.onda_vocal.fijar_modo("reposo", self.color_acento)
         txt = str(texto_reconocido or "").strip()
         if not txt:
             return
@@ -499,7 +610,6 @@ class LiriaApp(App):
         if hasattr(self, "inp_chat"):
             self.inp_chat.text = txt
         self.enviar_chat()
-
     def _enviar_texto_rapido(self, cmd):
         if hasattr(self, "inp_chat"):
             self.inp_chat.text = cmd
@@ -540,6 +650,7 @@ class LiriaApp(App):
 
         self._agregar_burbuja("Liria AI", respuesta, es_usuario=False)
         self._hablar_vivo(respuesta)
+
     def _construir_vista_estudio(self):
         scroll = ScrollView(size_hint=(1, 1), bar_width=dp(2))
         cont = BoxLayout(orientation="vertical", size_hint_y=None, spacing=dp(10), padding=[dp(4), dp(4)])
@@ -609,6 +720,7 @@ class LiriaApp(App):
 
         scroll.add_widget(cont)
         self.cuerpo_dinamico.add_widget(scroll)
+
     def _construir_vista_sistema(self):
         scroll = ScrollView(size_hint=(1, 1), bar_width=dp(2))
         cont = BoxLayout(orientation="vertical", size_hint_y=None, spacing=dp(10), padding=[dp(4), dp(4)])

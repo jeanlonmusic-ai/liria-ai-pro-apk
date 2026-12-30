@@ -9,7 +9,7 @@ source.include_exts = py,png,jpg,kv,atlas,json,npz,wav,mp3,ttf,xml,md
 
 version = 1.0.0
 
-requirements = python3==3.11.9,kivy==2.3.0,numpy==1.26.4,pyjnius,android,requests,urllib3,certifi,charset-normalizer,idna
+requirements = python3,kivy==2.3.0,numpy,pyjnius,android,requests,urllib3,certifi,charset-normalizer,idna
 
 orientation = portrait
 fullscreen = 0

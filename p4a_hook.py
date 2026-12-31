@@ -1,0 +1,28 @@
+# -*- coding: utf-8 -*-
+import os
+
+def before_apk_assemble(toolchain):
+    manifest_path = os.path.join(
+        toolchain.dist.dist_dir, "src", "main", "AndroidManifest.xml"
+    )
+    if not os.path.exists(manifest_path):
+        return
+
+    with open(manifest_path, "r", encoding="utf-8") as f:
+        xml = f.read()
+
+    bloque_queries = (
+        "\n    <queries>\n"
+        "        <intent>\n"
+        '            <action android:name="android.intent.action.TTS_SERVICE" />\n'
+        "        </intent>\n"
+        "        <intent>\n"
+        '            <action android:name="android.speech.RecognitionService" />\n'
+        "        </intent>\n"
+        "    </queries>\n"
+    )
+
+    if "android.intent.action.TTS_SERVICE" not in xml and "<application" in xml:
+        xml = xml.replace("<application", bloque_queries + "    <application", 1)
+        with open(manifest_path, "w", encoding="utf-8") as f:
+            f.write(xml)

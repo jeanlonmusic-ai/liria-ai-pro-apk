@@ -9,7 +9,7 @@ source.include_exts = py,png,jpg,kv,atlas,json,npz,wav,mp3,ttf,xml,md
 
 version = 1.0.0
 
-requirements = python3,kivy,pyjnius,android,requests,urllib3,certifi,charset-normalizer,idna
+requirements = python3==3.11.9,kivy==2.3.0,pyjnius,android,requests,urllib3,certifi,charset-normalizer,idna
 
 orientation = portrait
 fullscreen = 0
@@ -25,7 +25,7 @@ android.archs = arm64-v8a
 android.extra_manifest_xml = extra_manifest.xml
 android.allow_backup = True
 
-p4a.branch = master
+p4a.branch = release-2024.01.21
 
 [buildozer]
 

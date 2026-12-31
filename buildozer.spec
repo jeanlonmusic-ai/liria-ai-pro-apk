@@ -26,7 +26,7 @@ android.extra_manifest_xml = extra_manifest.xml
 android.allow_backup = True
 
 p4a.branch = develop
-p4a.extra_args = --blacklist=libtheora
+p4a.extra_args = --blacklist=libtheora,libthorvg
 
 [buildozer]
 

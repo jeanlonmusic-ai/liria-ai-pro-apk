@@ -9,15 +9,17 @@ EN_ANDROID = (platform == 'android')
 
 if EN_ANDROID:
     try:
-        from jnius import autoclass, PythonJavaClass, java_method
+        from jnius import autoclass, PythonJavaClass, java_method, cast
         from android.runnable import run_on_ui_thread
 
         PythonActivity = autoclass('org.kivy.android.PythonActivity')
         Context = autoclass('android.content.Context')
         Intent = autoclass('android.content.Intent')
         Uri = autoclass('android.net.Uri')
+        Bundle = autoclass('android.os.Bundle')
         TextToSpeech = autoclass('android.speech.tts.TextToSpeech')
-        TextToSpeechEngine = autoclass('android.speech.tts.TextToSpeech$Engine')
+        SpeechRecognizer = autoclass('android.speech.SpeechRecognizer')
+        RecognizerIntent = autoclass('android.speech.RecognizerIntent')
         Locale = autoclass('java.util.Locale')
         AudioManager = autoclass('android.media.AudioManager')
         BatteryManager = autoclass('android.os.BatteryManager')
@@ -36,11 +38,11 @@ else:
             return func(*args, **kwargs)
         return wrapper
 
-
 def limpiar_texto_para_voz(texto):
     if not texto:
         return ""
     txt = str(texto)
+    txt = re.sub(r'\[/?[a-zA-Z0-9=#_]+\]', '', txt)
     txt = re.sub(r'```[\s\(\S\)]*?```', ' bloque de código ', txt)
     txt = re.sub(r'`[^`]+`', '', txt)
     txt = re.sub(r'https?://\S+', ' enlace web ', txt)
@@ -52,17 +54,11 @@ def limpiar_texto_para_voz(texto):
         r'\bBCV\b': 'Banco Central de Venezuela',
         r'\bUSD\b': 'dólares',
         r'\bBs\.?\b': 'bolívares',
-        r'\bDr\.?\b': 'Doctor',
-        r'\bDra\.?\b': 'Doctora',
-        r'\bSr\.?\b': 'Señor',
-        r'\bSra\.?\b': 'Señora',
-        r'\betc\.?\b': 'etcétera',
     }
     for patron, sust in reemplazos.items():
         txt = re.sub(patron, sust, txt, flags=re.IGNORECASE)
     txt = re.sub(r'\s+', ' ', txt).strip()
     return txt
-
 
 if EN_ANDROID:
     class TTSInitListener(PythonJavaClass):
@@ -78,7 +74,43 @@ if EN_ANDROID:
             if self.callback:
                 self.callback(status)
 
+    class SpeechRecognitionListener(PythonJavaClass):
+        __javainterfaces__ = ['android/speech/RecognitionListener']
+        __javacontext__ = 'app'
 
+        def __init__(self, on_texto_cb):
+            super().__init__()
+            self.on_texto_cb = on_texto_cb
+
+        @java_method('(Landroid/os/Bundle;)V')
+        def onResults(self, results):
+            try:
+                matches = results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                if matches and matches.size() > 0 and self.on_texto_cb:
+                    texto = str(matches.get(0))
+                    self.on_texto_cb(texto)
+            except Exception:
+                pass
+
+        @java_method('(I)V')
+        def onError(self, error):
+            if self.on_texto_cb:
+                self.on_texto_cb("")
+
+        @java_method('(Landroid/os/Bundle;)V')
+        def onReadyForSpeech(self, params): pass
+        @java_method('()V')
+        def onBeginningOfSpeech(self): pass
+        @java_method('(F)V')
+        def onRmsChanged(self, rmsdB): pass
+        @java_method('([B)V')
+        def onBufferReceived(self, buffer): pass
+        @java_method('()V')
+        def onEndOfSpeech(self): pass
+        @java_method('(Landroid/os/Bundle;)V')
+        def onPartialResults(self, partialResults): pass
+        @java_method('(ILandroid/os/Bundle;)V')
+        def onEvent(self, eventType, params): pass
 class MotorVozNativo:
     def __init__(self):
         self.tts = None
@@ -86,7 +118,8 @@ class MotorVozNativo:
         self.inicializando = False
         self.listener = None
         self.cola_pendiente = []
-        self.falta_paquete_voz = False
+        self.recognizer = None
+        self.rec_listener = None
         self._lock = threading.Lock()
 
     def iniciar(self):
@@ -108,8 +141,9 @@ class MotorVozNativo:
             if actividad is None:
                 self.inicializando = False
                 return
+            ctx = cast('android.content.Context', actividad)
             self.listener = TTSInitListener(self._al_iniciar_tts)
-            self.tts = TextToSpeech(actividad, self.listener)
+            self.tts = TextToSpeech(ctx, self.listener)
         except Exception as e:
             print(f"[TTS] Error creando instancia: {e}")
             self.inicializando = False
@@ -119,34 +153,24 @@ class MotorVozNativo:
         self.inicializando = False
         if status == 0 and self.tts is not None:
             try:
-                idioma_ok = False
                 for args in [("es", "VE"), ("es", "US"), ("es", "MX"), ("es", "ES"), ("es",)]:
-                    res = self.tts.setLanguage(Locale(*args))
-                    if res >= 0:
-                        idioma_ok = True
+                    if self.tts.setLanguage(Locale(*args)) >= 0:
                         break
-
-                if not idioma_ok:
-                    res_def = self.tts.setLanguage(Locale.getDefault())
-                    if res_def < 0:
-                        self.falta_paquete_voz = True
-
-                self.tts.setPitch(1.05)
+                else:
+                    self.tts.setLanguage(Locale.getDefault())
+                self.tts.setPitch(1.06)
                 self.tts.setSpeechRate(1.0)
                 self.listo = True
-
                 if self.cola_pendiente:
                     pendientes = list(self.cola_pendiente)
                     self.cola_pendiente.clear()
                     for msg in pendientes:
                         self._hablar_ui(msg, False)
-            except Exception as e:
-                print(f"[TTS] Error configurando idioma: {e}")
+            except Exception:
                 self.listo = False
         else:
-            print(f"[TTS] onInit devolvio error status={status}")
             self.listo = False
-            self.falta_paquete_voz = True
+
     def asegurar_volumen_multimedia(self):
         if not EN_ANDROID:
             return
@@ -159,50 +183,23 @@ class MotorVozNativo:
                 vol_actual = audio_mgr.getStreamVolume(AudioManager.STREAM_MUSIC)
                 vol_max = audio_mgr.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
                 if vol_actual < max(1, int(vol_max * 0.5)) and vol_max > 0:
-                    nuevo_vol = max(1, int(vol_max * 0.8))
-                    audio_mgr.setStreamVolume(AudioManager.STREAM_MUSIC, nuevo_vol, 0)
-        except Exception as e:
-            print(f"[AUDIO] Error ajustando volumen: {e}")
-
-    def abrir_instalador_voz(self):
-        if not EN_ANDROID:
-            return
-        try:
-            actividad = PythonActivity.mActivity
-            if actividad:
-                intent = Intent(TextToSpeechEngine.ACTION_INSTALL_TTS_DATA)
-                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                actividad.startActivity(intent)
+                    audio_mgr.setStreamVolume(AudioManager.STREAM_MUSIC, max(1, int(vol_max * 0.85)), 0)
         except Exception:
-            try:
-                actividad = PythonActivity.mActivity
-                intent = Intent("com.android.settings.TTS_SETTINGS")
-                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                actividad.startActivity(intent)
-            except Exception:
-                pass
+            pass
 
     def decir(self, texto, interrumpir=True):
         limpio = limpiar_texto_para_voz(texto)
         if not limpio:
             return False
         if not EN_ANDROID:
-            print(f"[VOZ]: {limpio}")
             return True
-
         self.asegurar_volumen_multimedia()
-
-        if self.falta_paquete_voz:
-            self.falta_paquete_voz = False
-            self.abrir_instalador_voz()
-
         if not self.listo or self.tts is None:
             if interrumpir:
                 self.cola_pendiente.clear()
             self.cola_pendiente.append(limpio)
             self.iniciar()
             return True
-
         self._hablar_ui(limpio, interrumpir)
         return True
 
@@ -212,13 +209,14 @@ class MotorVozNativo:
             if self.tts is None:
                 return
             modo = TextToSpeech.QUEUE_FLUSH if interrumpir else TextToSpeech.QUEUE_ADD
-            res = self.tts.speak(texto, modo, None, f"liria_{int(time.time()*1000)}")
+            params = Bundle()
+            params.putInt("streamType", AudioManager.STREAM_MUSIC)
+            res = self.tts.speak(texto, modo, params, f"liria_{int(time.time()*1000)}")
             if res == -1:
                 self.listo = False
                 self.cola_pendiente.append(texto)
                 self.iniciar()
-        except Exception as e:
-            print(f"[TTS] Error speak: {e}")
+        except Exception:
             self.listo = False
 
     @run_on_ui_thread
@@ -230,81 +228,69 @@ class MotorVozNativo:
         except Exception:
             pass
 
+    @run_on_ui_thread
+    def escuchar(self, callback_texto):
+        if not EN_ANDROID:
+            return
+        try:
+            actividad = PythonActivity.mActivity
+            if actividad is None:
+                return
+            ctx = cast('android.content.Context', actividad)
+            if self.recognizer is not None:
+                try:
+                    self.recognizer.destroy()
+                except Exception:
+                    pass
+            self.recognizer = SpeechRecognizer.createSpeechRecognizer(ctx)
+            self.rec_listener = SpeechRecognitionListener(callback_texto)
+            self.recognizer.setRecognitionListener(self.rec_listener)
+
+            intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+            intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "es-VE")
+            intent.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, False)
+            self.recognizer.startListening(intent)
+        except Exception as e:
+            print(f"[STT] Error iniciando escucha: {e}")
 
 motor_voz = MotorVozNativo()
-
 
 def inicializar_tts():
     return motor_voz.iniciar()
 
+def inicializar_tts_android():
+    return motor_voz.iniciar()
 
 def hablar(texto, interrumpir=True):
     return motor_voz.decir(texto, interrumpir=interrumpir)
 
+def hablar_android(texto, interrumpir=True):
+    return motor_voz.decir(texto, interrumpir=interrumpir)
 
 def detener_voz():
     motor_voz.callar()
 
+def detener_voz_android():
+    motor_voz.callar()
 
-def reproducir_audio_archivo(ruta_wav):
-    return False
+def escuchar_voz_android(callback_texto):
+    motor_voz.escuchar(callback_texto)
 
-
-def obtener_nivel_bateria():
-    if not EN_ANDROID:
-        return 100, True
-    try:
-        actividad = PythonActivity.mActivity
-        ifilter = IntentFilter(Intent.ACTION_BATTERY_CHANGED)
-        bateria_status = actividad.registerReceiver(None, ifilter)
-        nivel = bateria_status.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
-        escala = bateria_status.getIntExtra(BatteryManager.EXTRA_SCALE, -1)
-        estado = bateria_status.getIntExtra(BatteryManager.EXTRA_STATUS, -1)
-        cargando = (estado == BatteryManager.BATTERY_STATUS_CHARGING or
-                    estado == BatteryManager.BATTERY_STATUS_FULL)
-        porcentaje = int((nivel / float(escala)) * 100) if escala > 0 else 100
-        return porcentaje, cargando
-    except Exception:
-        return 100, False
-
-
-def vibrar_corto(ms=45):
-    if not EN_ANDROID:
-        return
-    try:
-        actividad = PythonActivity.mActivity
-        vib = actividad.getSystemService(Context.VIBRATOR_SERVICE)
-        if vib and vib.hasVibrator():
-            if BuildVersion.SDK_INT >= 26:
-                efecto = VibrationEffect.createOneShot(ms, VibrationEffect.DEFAULT_AMPLITUDE)
-                vib.vibrate(efecto)
-            else:
-                vib.vibrate(ms)
-    except Exception:
-        pass
-
-
-def copiar_al_portapapeles(texto):
-    if not EN_ANDROID:
+def compartir_archivo_android(ruta_archivo):
+    if not EN_ANDROID or not ruta_archivo or not os.path.exists(ruta_archivo):
         return False
     try:
         actividad = PythonActivity.mActivity
-        cb = actividad.getSystemService(Context.CLIPBOARD_SERVICE)
-        clip = ClipData.newPlainText("LiriaAI", str(texto))
-        cb.setPrimaryClip(clip)
-        return True
-    except Exception:
-        return False
-
-
-def abrir_url_externa(url):
-    if not EN_ANDROID:
-        return False
-    try:
-        actividad = PythonActivity.mActivity
-        intent = Intent(Intent.ACTION_VIEW, Uri.parse(str(url)))
-        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        actividad.startActivity(intent)
+        File = autoclass('java.io.File')
+        uri = Uri.fromFile(File(str(ruta_archivo)))
+        intent = Intent(Intent.ACTION_SEND)
+        intent.setType("image/*")
+        intent.putExtra(Intent.EXTRA_STREAM, cast('android.os.Parcelable', uri))
+        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        chooser = Intent.createChooser(intent, "Compartir con Liria AI")
+        chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        actividad.startActivity(chooser)
         return True
     except Exception:
         return False

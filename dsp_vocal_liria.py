@@ -3,9 +3,9 @@ import os
 import re
 import math
 import wave
-import struct
+import array
+import random
 import threading
-import numpy as np
 
 try:
     from rutas_sistema import obtener_ruta_escribible
@@ -13,38 +13,36 @@ except Exception:
     def obtener_ruta_escribible(nombre):
         return os.path.abspath(nombre)
 
-
 FREC_MUESTREO = 22050
 
 FORMANTES_VOCALES = {
-    'a': [(820, 1.0), (1350, 0.72), (2850, 0.35)],
-    'e': [(520, 1.0), (2050, 0.68), (2800, 0.38)],
-    'i': [(320, 1.0), (2450, 0.65), (3200, 0.40)],
-    'o': [(500, 1.0), (920, 0.70), (2750, 0.30)],
-    'u': [(340, 1.0), (780, 0.65), (2650, 0.28)],
+    'a': [(820.0, 1.0), (1350.0, 0.72), (2850.0, 0.35)],
+    'e': [(520.0, 1.0), (2050.0, 0.68), (2800.0, 0.38)],
+    'i': [(320.0, 1.0), (2450.0, 0.65), (3200.0, 0.40)],
+    'o': [(500.0, 1.0), (920.0, 0.70), (2750.0, 0.30)],
+    'u': [(340.0, 1.0), (780.0, 0.65), (2650.0, 0.28)],
 }
 
 CONSONANTES_CONFIG = {
-    's': ('fricativa', 0.065, 5800),
-    'z': ('fricativa', 0.060, 5200),
-    'f': ('fricativa', 0.055, 4500),
-    'j': ('fricativa', 0.060, 3200),
-    'r': ('vibrante', 0.055, 1600),
-    'l': ('liquida', 0.050, 1400),
-    'm': ('nasal', 0.055, 320),
-    'n': ('nasal', 0.050, 350),
-    'ñ': ('nasal', 0.060, 380),
-    'p': ('oclusiva', 0.040, 900),
-    't': ('oclusiva', 0.040, 1800),
-    'k': ('oclusiva', 0.045, 1300),
-    'c': ('oclusiva', 0.040, 1400),
-    'q': ('oclusiva', 0.040, 1300),
-    'b': ('sonora', 0.045, 750),
-    'v': ('sonora', 0.045, 750),
-    'd': ('sonora', 0.045, 1200),
-    'g': ('sonora', 0.045, 1000),
+    's': ('fricativa', 0.065, 5800.0),
+    'z': ('fricativa', 0.060, 5200.0),
+    'f': ('fricativa', 0.055, 4500.0),
+    'j': ('fricativa', 0.060, 3200.0),
+    'r': ('vibrante', 0.055, 1600.0),
+    'l': ('liquida', 0.050, 1400.0),
+    'm': ('nasal', 0.055, 320.0),
+    'n': ('nasal', 0.050, 350.0),
+    'ñ': ('nasal', 0.060, 380.0),
+    'p': ('oclusiva', 0.040, 900.0),
+    't': ('oclusiva', 0.040, 1800.0),
+    'k': ('oclusiva', 0.045, 1300.0),
+    'c': ('oclusiva', 0.040, 1400.0),
+    'q': ('oclusiva', 0.040, 1300.0),
+    'b': ('sonora', 0.045, 750.0),
+    'v': ('sonora', 0.045, 750.0),
+    'd': ('sonora', 0.045, 1200.0),
+    'g': ('sonora', 0.045, 1000.0),
 }
-
 
 def limpiar_texto_dsp(texto):
     if not texto:
@@ -54,62 +52,72 @@ def limpiar_texto_dsp(texto):
     txt = txt.replace('ü', 'u').replace('y', 'i').replace('ll', 'i').replace('ch', 's').replace('rr', 'r')
     txt = re.sub(r'[^a-zñ0-9\s.,!?]', ' ', txt)
     txt = re.sub(r'\s+', ' ', txt).strip()
-    return txt[:280]
+    return txt[:260]
 
-
-def generar_vocal(vocal, duracion=0.085, f0_base=215.0, inflexion=0.0):
+def generar_vocal(vocal, duracion=0.082, f0_base=215.0, inflexion=0.0):
     n = int(FREC_MUESTREO * duracion)
     if n <= 0:
-        return np.zeros(1, dtype=np.float32)
-    t = np.linspace(0, duracion, n, endpoint=False)
-    f0 = f0_base * (1.0 + inflexion * (t / max(duracion, 1e-4)))
-    fase = 2.0 * np.pi * np.cumsum(f0) / FREC_MUESTREO
-
-    pulso = np.sin(fase) + 0.45 * np.sin(2 * fase) + 0.22 * np.sin(3 * fase)
+        return [0.0]
     formantes = FORMANTES_VOCALES.get(vocal, FORMANTES_VOCALES['a'])
-    senal = np.zeros_like(t)
-    for freq, amp in formantes:
-        senal += amp * np.sin(2.0 * np.pi * freq * t) * (0.6 + 0.4 * pulso)
+    ataque = max(1, min(int(0.012 * FREC_MUESTREO), n // 3))
+    caida = max(1, min(int(0.018 * FREC_MUESTREO), n // 3))
+    fase = 0.0
+    dos_pi = 2.0 * math.pi
+    salida = [0.0] * n
 
-    ataque = min(int(0.012 * FREC_MUESTREO), n // 3)
-    caida = min(int(0.018 * FREC_MUESTREO), n // 3)
-    env = np.ones(n, dtype=np.float32)
-    if ataque > 0:
-        env[:ataque] = np.linspace(0.0, 1.0, ataque)
-    if caida > 0:
-        env[-caida:] = np.linspace(1.0, 0.0, caida)
-    return (senal * env * 0.45).astype(np.float32)
+    for idx in range(n):
+        t = idx / float(FREC_MUESTREO)
+        progreso = idx / float(n)
+        f0 = f0_base * (1.0 + inflexion * progreso)
+        fase += dos_pi * f0 / float(FREC_MUESTREO)
+        pulso = math.sin(fase) + 0.45 * math.sin(2.0 * fase) + 0.22 * math.sin(3.0 * fase)
 
+        val = 0.0
+        for freq, amp in formantes:
+            val += amp * math.sin(dos_pi * freq * t) * (0.6 + 0.4 * pulso)
+
+        if idx < ataque:
+            env = idx / float(ataque)
+        elif idx >= n - caida:
+            env = (n - idx) / float(caida)
+        else:
+            env = 1.0
+
+        salida[idx] = val * env * 0.45
+    return salida
 
 def generar_consonante(tipo, duracion, freq_centro):
     n = int(FREC_MUESTREO * duracion)
     if n <= 0:
-        return np.zeros(1, dtype=np.float32)
-    t = np.linspace(0, duracion, n, endpoint=False)
-    rng = np.random.default_rng(42)
+        return [0.0]
+    dos_pi = 2.0 * math.pi
+    rng = random.Random(42)
+    salida = [0.0] * n
+    silencio = int(n * 0.65)
 
-    if tipo == 'fricativa':
-        ruido = rng.normal(0, 0.25, n)
-        portadora = np.sin(2.0 * np.pi * freq_centro * t)
-        onda = ruido * (0.5 + 0.5 * portadora) * 0.35
-    elif tipo == 'vibrante':
-        modulador = 0.5 + 0.5 * np.sin(2.0 * np.pi * 28.0 * t)
-        onda = np.sin(2.0 * np.pi * 210.0 * t) * modulador * 0.32
-    elif tipo == 'nasal' or tipo == 'liquida':
-        onda = (np.sin(2.0 * np.pi * 205.0 * t) + 0.4 * np.sin(2.0 * np.pi * freq_centro * t)) * 0.30
-    elif tipo == 'oclusiva':
-        silencio = int(n * 0.65)
-        estallido = n - silencio
-        onda = np.zeros(n, dtype=np.float32)
-        if estallido > 0:
-            te = np.linspace(0, duracion * 0.35, estallido, endpoint=False)
-            onda[silencio:] = np.sin(2.0 * np.pi * freq_centro * te) * np.exp(-te * 90) * 0.35
-    else:
-        onda = np.sin(2.0 * np.pi * 195.0 * t) * 0.28
+    for idx in range(n):
+        t = idx / float(FREC_MUESTREO)
+        if tipo == 'fricativa':
+            ruido = rng.uniform(-0.4, 0.4)
+            portadora = math.sin(dos_pi * freq_centro * t)
+            onda = ruido * (0.5 + 0.5 * portadora) * 0.35
+        elif tipo == 'vibrante':
+            modulador = 0.5 + 0.5 * math.sin(dos_pi * 28.0 * t)
+            onda = math.sin(dos_pi * 210.0 * t) * modulador * 0.32
+        elif tipo in ('nasal', 'liquida'):
+            onda = (math.sin(dos_pi * 205.0 * t) + 0.4 * math.sin(dos_pi * freq_centro * t)) * 0.30
+        elif tipo == 'oclusiva':
+            if idx < silencio:
+                onda = 0.0
+            else:
+                te = (idx - silencio) / float(FREC_MUESTREO)
+                onda = math.sin(dos_pi * freq_centro * te) * math.exp(-te * 90.0) * 0.35
+        else:
+            onda = math.sin(dos_pi * 195.0 * t) * 0.28
 
-    env = np.hanning(n) if n > 4 else np.ones(n)
-    return (onda * env).astype(np.float32)
-
+        env = 0.5 * (1.0 - math.cos(dos_pi * idx / float(max(n - 1, 1))))
+        salida[idx] = onda * env
+    return salida
 
 def sintetizar_texto_a_wav(texto, ruta_salida=None):
     limpio = limpiar_texto_dsp(texto)
@@ -119,35 +127,37 @@ def sintetizar_texto_a_wav(texto, ruta_salida=None):
     if ruta_salida is None:
         ruta_salida = obtener_ruta_escribible("liria_voz_dsp.wav")
 
-    fragmentos = []
+    muestras = []
     f0_actual = 218.0
-    largo = len(limpio)
+    largo = max(len(limpio), 1)
+    es_pregunta = ('?' in limpio)
 
     for idx, ch in enumerate(limpio):
-        progreso = idx / max(largo, 1)
-        inflexion = 0.08 if '?' in limpio else (-0.06 * progreso)
+        progreso = idx / float(largo)
+        inflexion = 0.08 if es_pregunta else (-0.06 * progreso)
 
         if ch in FORMANTES_VOCALES:
-            fragmentos.append(generar_vocal(ch, duracion=0.082, f0_base=f0_actual, inflexion=inflexion))
+            muestras.extend(generar_vocal(ch, duracion=0.082, f0_base=f0_actual, inflexion=inflexion))
         elif ch in CONSONANTES_CONFIG:
             tipo, dur, fc = CONSONANTES_CONFIG[ch]
-            fragmentos.append(generar_consonante(tipo, dur, fc))
+            muestras.extend(generar_consonante(tipo, dur, fc))
         elif ch == ' ':
-            fragmentos.append(np.zeros(int(FREC_MUESTREO * 0.045), dtype=np.float32))
+            muestras.extend([0.0] * int(FREC_MUESTREO * 0.045))
         elif ch in ',;':
-            fragmentos.append(np.zeros(int(FREC_MUESTREO * 0.14), dtype=np.float32))
+            muestras.extend([0.0] * int(FREC_MUESTREO * 0.14))
         elif ch in '.!?':
-            fragmentos.append(np.zeros(int(FREC_MUESTREO * 0.22), dtype=np.float32))
+            muestras.extend([0.0] * int(FREC_MUESTREO * 0.22))
 
-    if not fragmentos:
+    if not muestras:
         return None
 
-    audio = np.concatenate(fragmentos)
-    pico = np.max(np.abs(audio))
-    if pico > 0:
-        audio = (audio / pico) * 0.85
+    pico = max(abs(m) for m in muestras)
+    escala = (0.85 * 32767.0 / pico) if pico > 0 else 0.0
 
-    pcm = np.int16(np.clip(audio * 32767, -32768, 32767))
+    pcm = array.array('h')
+    for m in muestras:
+        val = int(max(-32768, min(32767, m * escala)))
+        pcm.append(val)
 
     os.makedirs(os.path.dirname(os.path.abspath(ruta_salida)), exist_ok=True)
     with wave.open(ruta_salida, 'wb') as wf:
@@ -157,7 +167,6 @@ def sintetizar_texto_a_wav(texto, ruta_salida=None):
         wf.writeframes(pcm.tobytes())
 
     return ruta_salida
-
 
 def reproducir_wav_seguro(ruta_wav):
     if not ruta_wav or not os.path.exists(ruta_wav):
@@ -180,7 +189,6 @@ def reproducir_wav_seguro(ruta_wav):
     except Exception as e:
         print(f"[DSP_VOCAL] Fallo SoundLoader: {e}")
     return False
-
 
 def hablar_dsp(texto):
     def _tarea():

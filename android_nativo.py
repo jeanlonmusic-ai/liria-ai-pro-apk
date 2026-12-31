@@ -17,15 +17,9 @@ if EN_ANDROID:
         Intent = autoclass('android.content.Intent')
         Uri = autoclass('android.net.Uri')
         TextToSpeech = autoclass('android.speech.tts.TextToSpeech')
+        TextToSpeechEngine = autoclass('android.speech.tts.TextToSpeech$Engine')
         Locale = autoclass('java.util.Locale')
         AudioManager = autoclass('android.media.AudioManager')
-        AudioTrack = autoclass('android.media.AudioTrack')
-        AudioFormat = autoclass('android.media.AudioFormat')
-        AudioAttributes = autoclass('android.media.AudioAttributes')
-        AudioAttributesBuilder = autoclass('android.media.AudioAttributes$Builder')
-        AudioFormatBuilder = autoclass('android.media.AudioFormat$Builder')
-        AudioTrackBuilder = autoclass('android.media.AudioTrack$Builder')
-        MediaPlayer = autoclass('android.media.MediaPlayer')
         BatteryManager = autoclass('android.os.BatteryManager')
         IntentFilter = autoclass('android.content.IntentFilter')
         Vibrator = autoclass('android.os.Vibrator')
@@ -33,7 +27,6 @@ if EN_ANDROID:
         BuildVersion = autoclass('android.os.Build$VERSION')
         ClipboardManager = autoclass('android.content.ClipboardManager')
         ClipData = autoclass('android.content.ClipData')
-        Settings = autoclass('android.provider.Settings')
     except Exception as e:
         print(f"[ANDROID_NATIVO] Error cargando clases Java: {e}")
         EN_ANDROID = False
@@ -93,7 +86,7 @@ class MotorVozNativo:
         self.inicializando = False
         self.listener = None
         self.cola_pendiente = []
-        self.reproductor_wav = None
+        self.falta_paquete_voz = False
         self._lock = threading.Lock()
 
     def iniciar(self):
@@ -103,7 +96,7 @@ class MotorVozNativo:
             if self.listo and self.tts is not None:
                 return True
             if self.inicializando:
-                return False
+                return True
             self.inicializando = True
         self._crear_tts_ui()
         return True
@@ -126,27 +119,34 @@ class MotorVozNativo:
         self.inicializando = False
         if status == 0 and self.tts is not None:
             try:
-                loc_es = Locale("es", "VE")
-                res = self.tts.setLanguage(loc_es)
-                if res < 0:
-                    loc_es = Locale("es", "ES")
-                    res = self.tts.setLanguage(loc_es)
-                if res < 0:
-                    self.tts.setLanguage(Locale.getDefault())
-                self.tts.setPitch(1.08)
-                self.tts.setSpeechRate(1.02)
+                idioma_ok = False
+                for args in [("es", "VE"), ("es", "US"), ("es", "MX"), ("es", "ES"), ("es",)]:
+                    res = self.tts.setLanguage(Locale(*args))
+                    if res >= 0:
+                        idioma_ok = True
+                        break
+
+                if not idioma_ok:
+                    res_def = self.tts.setLanguage(Locale.getDefault())
+                    if res_def < 0:
+                        self.falta_paquete_voz = True
+
+                self.tts.setPitch(1.05)
+                self.tts.setSpeechRate(1.0)
                 self.listo = True
+
                 if self.cola_pendiente:
                     pendientes = list(self.cola_pendiente)
                     self.cola_pendiente.clear()
                     for msg in pendientes:
-                        self.decir(msg)
+                        self._hablar_ui(msg, False)
             except Exception as e:
                 print(f"[TTS] Error configurando idioma: {e}")
                 self.listo = False
         else:
-            print(f"[TTS] Fallo en onInit con estado: {status}")
+            print(f"[TTS] onInit devolvio error status={status}")
             self.listo = False
+            self.falta_paquete_voz = True
     def asegurar_volumen_multimedia(self):
         if not EN_ANDROID:
             return
@@ -158,26 +158,50 @@ class MotorVozNativo:
             if audio_mgr:
                 vol_actual = audio_mgr.getStreamVolume(AudioManager.STREAM_MUSIC)
                 vol_max = audio_mgr.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
-                if vol_actual == 0 and vol_max > 0:
-                    nuevo_vol = max(1, int(vol_max * 0.65))
+                if vol_actual < max(1, int(vol_max * 0.5)) and vol_max > 0:
+                    nuevo_vol = max(1, int(vol_max * 0.8))
                     audio_mgr.setStreamVolume(AudioManager.STREAM_MUSIC, nuevo_vol, 0)
         except Exception as e:
-            print(f"[AUDIO] No se pudo ajustar volumen: {e}")
+            print(f"[AUDIO] Error ajustando volumen: {e}")
+
+    def abrir_instalador_voz(self):
+        if not EN_ANDROID:
+            return
+        try:
+            actividad = PythonActivity.mActivity
+            if actividad:
+                intent = Intent(TextToSpeechEngine.ACTION_INSTALL_TTS_DATA)
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                actividad.startActivity(intent)
+        except Exception:
+            try:
+                actividad = PythonActivity.mActivity
+                intent = Intent("com.android.settings.TTS_SETTINGS")
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                actividad.startActivity(intent)
+            except Exception:
+                pass
 
     def decir(self, texto, interrumpir=True):
         limpio = limpiar_texto_para_voz(texto)
         if not limpio:
             return False
         if not EN_ANDROID:
-            print(f"[VOZ SIMULADA]: {limpio}")
+            print(f"[VOZ]: {limpio}")
             return True
 
         self.asegurar_volumen_multimedia()
 
+        if self.falta_paquete_voz:
+            self.falta_paquete_voz = False
+            self.abrir_instalador_voz()
+
         if not self.listo or self.tts is None:
+            if interrumpir:
+                self.cola_pendiente.clear()
             self.cola_pendiente.append(limpio)
             self.iniciar()
-            return False
+            return True
 
         self._hablar_ui(limpio, interrumpir)
         return True
@@ -188,51 +212,23 @@ class MotorVozNativo:
             if self.tts is None:
                 return
             modo = TextToSpeech.QUEUE_FLUSH if interrumpir else TextToSpeech.QUEUE_ADD
-            self.tts.speak(texto, modo, None, f"liria_{int(time.time()*1000)}")
+            res = self.tts.speak(texto, modo, None, f"liria_{int(time.time()*1000)}")
+            if res == -1:
+                self.listo = False
+                self.cola_pendiente.append(texto)
+                self.iniciar()
         except Exception as e:
-            print(f"[TTS] Error al hablar: {e}")
+            print(f"[TTS] Error speak: {e}")
+            self.listo = False
 
     @run_on_ui_thread
     def callar(self):
         try:
+            self.cola_pendiente.clear()
             if self.tts is not None:
                 self.tts.stop()
         except Exception:
             pass
-        try:
-            if self.reproductor_wav is not None:
-                if self.reproductor_wav.isPlaying():
-                    self.reproductor_wav.stop()
-                self.reproductor_wav.release()
-                self.reproductor_wav = None
-        except Exception:
-            pass
-
-    def reproducir_wav_nativo(self, ruta_wav):
-        if not EN_ANDROID or not ruta_wav or not os.path.exists(ruta_wav):
-            return False
-        self.asegurar_volumen_multimedia()
-        self._reproducir_mediaplayer_ui(ruta_wav)
-        return True
-
-    @run_on_ui_thread
-    def _reproducir_mediaplayer_ui(self, ruta_wav):
-        try:
-            if self.reproductor_wav is not None:
-                try:
-                    self.reproductor_wav.stop()
-                    self.reproductor_wav.release()
-                except Exception:
-                    pass
-                self.reproductor_wav = None
-
-            mp = MediaPlayer()
-            mp.setDataSource(ruta_wav)
-            mp.prepare()
-            mp.start()
-            self.reproductor_wav = mp
-        except Exception as e:
-            print(f"[MEDIAPLAYER] Error reproduciendo WAV: {e}")
 
 
 motor_voz = MotorVozNativo()
@@ -251,7 +247,7 @@ def detener_voz():
 
 
 def reproducir_audio_archivo(ruta_wav):
-    return motor_voz.reproducir_wav_nativo(ruta_wav)
+    return False
 
 
 def obtener_nivel_bateria():

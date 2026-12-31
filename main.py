@@ -2,6 +2,7 @@
 import os
 import sys
 import time
+import inspect
 import threading
 import traceback
 
@@ -44,6 +45,43 @@ except Exception:
 
 Window.clearcolor = COLOR_FONDO
 Window.softinput_mode = "below_target"
+def _invocar_asistente(modulo, texto):
+    nombres_prioritarios = (
+        "responder_usuario",
+        "procesar_mensaje",
+        "procesar_comando",
+        "procesar_entrada",
+        "generar_respuesta",
+        "responder",
+        "procesar",
+        "consultar_liria",
+        "hablar_con_liria",
+        "chat",
+        "consultar",
+        "ejecutar",
+    )
+    for nombre in nombres_prioritarios:
+        fn = getattr(modulo, nombre, None)
+        if callable(fn):
+            return fn(texto)
+
+    for nombre, fn in inspect.getmembers(modulo, inspect.isfunction):
+        if nombre.startswith("_") or fn.__module__ != modulo.__name__:
+            continue
+        try:
+            sig = inspect.signature(fn)
+            params = [
+                p for p in sig.parameters.values()
+                if p.default is inspect.Parameter.empty
+                and p.kind in (inspect.Parameter.POSITIONAL_ONLY, inspect.Parameter.POSITIONAL_OR_KEYWORD)
+            ]
+            if len(params) == 1:
+                return fn(texto)
+        except Exception:
+            continue
+
+    disponibles = [n for n, f in inspect.getmembers(modulo, inspect.isfunction) if not n.startswith("_")]
+    return f"Funciones en asistente_ia: {', '.join(disponibles) if disponibles else 'ninguna'}"
 class BotonEstilizado(Button):
     def __init__(self, bg_color=COLOR_ACENTO, radius=14, **kwargs):
         super().__init__(**kwargs)
@@ -64,7 +102,6 @@ class BotonEstilizado(Button):
     def cambiar_color(self, nuevo_color):
         self.bg_color = nuevo_color
         self._color_inst.rgba = nuevo_color
-
 
 class BurbujaChat(BoxLayout):
     def __init__(self, texto, es_usuario=False, **kwargs):
@@ -143,7 +180,6 @@ class PantallaPrincipal(Screen):
         self.app_ref = app_ref
         self.procesando = False
         self.burbuja_pensando = None
-        self.categoria_negocio = "General"
 
         raiz = BoxLayout(orientation="vertical", spacing=0)
 
@@ -450,7 +486,7 @@ class PantallaPrincipal(Screen):
     def probar_audio_inmediato(self, *args):
         mensaje_prueba = "Hola, soy Liria. Mi sistema de voz ya está funcionando correctamente."
         self.agregar_burbuja(mensaje_prueba, es_usuario=False)
-        self.app_ref.emitir_voz_liria(mensaje_prueba, forzar_dsp=False)
+        self.app_ref.emitir_voz_liria(mensaje_prueba)
 
     def agregar_burbuja(self, texto, es_usuario=False):
         burbuja = BurbujaChat(texto=texto, es_usuario=es_usuario)
@@ -473,12 +509,7 @@ class PantallaPrincipal(Screen):
         respuesta = ""
         try:
             import asistente_ia
-            if hasattr(asistente_ia, "responder_usuario"):
-                respuesta = asistente_ia.responder_usuario(texto)
-            elif hasattr(asistente_ia, "procesar_mensaje"):
-                respuesta = asistente_ia.procesar_mensaje(texto)
-            else:
-                respuesta = "Módulo asistente_ia cargado, pero sin función de respuesta."
+            respuesta = _invocar_asistente(asistente_ia, texto)
         except Exception as e:
             detalle = traceback.format_exc()
             registrar_error_silencioso("MAIN_CHAT", detalle)
@@ -498,7 +529,6 @@ class PantallaPrincipal(Screen):
         texto_final = str(respuesta or "Listo.")
         self.agregar_burbuja(texto_final, es_usuario=False)
         self.app_ref.emitir_voz_liria(texto_final)
-
 
 class LiriaApp(App):
     def __init__(self, **kwargs):
@@ -529,24 +559,14 @@ class LiriaApp(App):
             self.pantalla_principal.agregar_burbuja(saludo, es_usuario=False)
             self.emitir_voz_liria(saludo)
 
-    def emitir_voz_liria(self, texto, forzar_dsp=False):
+    def emitir_voz_liria(self, texto):
         if not self.voz_activa or not texto:
             return
-
-        if not forzar_dsp:
-            try:
-                import android_nativo
-                if android_nativo.hablar(texto, interrumpir=True):
-                    return
-            except Exception as e:
-                registrar_error_silencioso("VOZ_NATIVA", str(e))
-
         try:
-            import dsp_vocal_liria
-            dsp_vocal_liria.hablar_dsp(texto)
+            import android_nativo
+            android_nativo.hablar(texto, interrumpir=True)
         except Exception as e:
-            registrar_error_silencioso("VOZ_DSP", str(e))
-
+            registrar_error_silencioso("VOZ_NATIVA", str(e))
 
 if __name__ == "__main__":
     LiriaApp().run()

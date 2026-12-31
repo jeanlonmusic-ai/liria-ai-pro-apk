@@ -25,8 +25,7 @@ android.archs = arm64-v8a
 android.extra_manifest_xml = extra_manifest.xml
 android.allow_backup = True
 
-p4a.branch = develop
-p4a.extra_args = --blacklist=libtheora,libthorvg
+p4a.branch = master
 
 [buildozer]
 

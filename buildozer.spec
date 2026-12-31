@@ -22,7 +22,7 @@ android.ndk = 25b
 android.accept_sdk_license = True
 android.archs = arm64-v8a
 
-android.extra_manifest_xml = extra_manifest.xml
+p4a.hook = p4a_hook.py
 android.allow_backup = True
 
 p4a.branch = release-2024.01.21
